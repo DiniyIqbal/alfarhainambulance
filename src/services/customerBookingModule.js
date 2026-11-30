@@ -55,8 +55,16 @@ export function initCustomerBookingModule(state) {
     onNewBooking: () => {
       loadAndRenderCustomerBookings();
     },
-    onUpdateBooking: () => {
-      loadAndRenderCustomerBookings();
+    onUpdateBooking: async (updatedBooking) => {
+      await loadAndRenderCustomerBookings();
+      // If customer currently has "Lihat Butiran" modal open for this booking, refresh it live!
+      const modal = document.getElementById('customerBookingDetailsModal');
+      const refTitle = document.getElementById('custDetailRefTitle');
+      const updatedInv = updatedBooking?.invoice_number || updatedBooking?.invoiceNumber;
+      if (modal && modal.classList.contains('show') && refTitle && updatedInv && refTitle.textContent.trim() === updatedInv) {
+        const fresh = cachedBookings.find(b => (b.invoice_number || b.invoiceNumber) === updatedInv) || updatedBooking;
+        openCustomerBookingDetails(fresh);
+      }
     }
   });
 }
@@ -382,9 +390,12 @@ function renderCards() {
 
     const isPending = custStatus.code === 'menunggu_kelulusan';
     const isApproved = custStatus.code === 'menunggu_agihan' || custStatus.code === 'dijadualkan';
+    const isTerminal = ['ditolak', 'dibatalkan', 'selesai'].includes(custStatus.code);
+    const isPaid = (b.payment_status || b.paymentStatus || 'unpaid').toLowerCase() === 'paid';
+    const canPayOnline = !isPending && !isTerminal && !isPaid;
 
     return `
-      <div class="cust-booking-card" style="background:#FFFFFF; border:1.5px solid #E2E8F0; border-radius:14px; padding:14px; box-shadow:0 2px 8px rgba(15,23,42,0.04);">
+      <div class="cust-booking-card" style="background:#FFFFFF; border:1.5px solid ${b.payment_requested && !isPaid ? '#0D9488' : '#E2E8F0'}; border-radius:14px; padding:14px; box-shadow:0 2px 8px rgba(15,23,42,0.04);">
         <!-- Top row: Ref & Status -->
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
           <div style="display:flex; align-items:center; gap:6px;">
@@ -395,6 +406,12 @@ function renderCards() {
             <span>${custStatus.icon}</span> <span>${custStatus.label}</span>
           </span>
         </div>
+
+        ${b.payment_requested && canPayOnline ? `
+          <div style="background:#F0FDFA; border:1px solid #99F6E4; color:#0F766E; border-radius:8px; padding:7px 10px; margin-bottom:10px; font-size:0.72rem; font-weight:700; display:flex; align-items:center; gap:6px;">
+            <span>📩</span> <span>Tempahan diluluskan HQ — Sedia untuk pembayaran dalam talian.</span>
+          </div>
+        ` : ''}
 
         <!-- Package & Route -->
         <div style="margin-bottom:10px;">
@@ -423,11 +440,16 @@ function renderCards() {
         <!-- Price & Action Buttons -->
         <div style="display:flex; justify-content:space-between; align-items:center; padding-top:10px; border-top:1px dashed #E2E8F0;">
           <div>
-            <span style="font-size:0.68rem; color:#64748B; display:block;">Jumlah anggaran:</span>
+            <span style="font-size:0.68rem; color:#64748B; display:block;">${isPaid ? '✅ Telah dibayar:' : 'Jumlah anggaran:'}</span>
             <span style="font-size:0.95rem; font-weight:800; color:#0F172A;">RM${amount.toFixed(2)}</span>
           </div>
 
-          <div style="display:flex; gap:6px;">
+          <div style="display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end;">
+            ${canPayOnline ? `
+              <button type="button" class="btn-card-pay-online" data-inv="${escapeHtml(inv)}" style="background:linear-gradient(135deg, #007D77 0%, #005F5A 100%); color:#fff; border:none; border-radius:8px; padding:6px 11px; font-size:0.74rem; font-weight:800; cursor:pointer; display:inline-flex; align-items:center; gap:4px; box-shadow:0 2px 6px rgba(0,125,119,0.22);">
+                <span>💳</span> <span>Bayar</span>
+              </button>
+            ` : ''}
             ${canTrack ? `
               <button type="button" class="btn-track-action" data-inv="${escapeHtml(inv)}" style="background:#0D9488; color:#fff; border:none; border-radius:8px; padding:6px 10px; font-size:0.75rem; font-weight:800; cursor:pointer; display:inline-flex; align-items:center; gap:4px;">
                 <span>🚑</span> <span>Jejak</span>
@@ -443,6 +465,31 @@ function renderCards() {
   }).join('');
 
   // Attach button click listeners
+  container.querySelectorAll('.btn-card-pay-online').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const inv = btn.dataset.inv;
+      const b = cachedBookings.find(x => (x.invoice_number || x.invoiceNumber) === inv);
+      if (!b) return;
+      const originalHtml = btn.innerHTML;
+      btn.disabled = true;
+      btn.innerHTML = '<span>⏳</span>';
+      try {
+        const res = await initiateChipPayment(b, 'full');
+        if (res.success && res.checkoutUrl) {
+          window.location.href = res.checkoutUrl;
+        } else {
+          alert('Ralat Pembayaran: ' + (res.error || 'Sila cuba lagi.'));
+          btn.disabled = false;
+          btn.innerHTML = originalHtml;
+        }
+      } catch (err) {
+        alert('Ralat Pembayaran: ' + err.message);
+        btn.disabled = false;
+        btn.innerHTML = originalHtml;
+      }
+    });
+  });
+
   container.querySelectorAll('.btn-view-detail').forEach(btn => {
     btn.addEventListener('click', () => {
       const inv = btn.dataset.inv;
@@ -512,11 +559,12 @@ export function openCustomerBookingDetails(booking) {
   const patientName = (booking.patient_name || booking.patientName || 'Pesakit AMC').trim();
   const patientPhone = (booking.patient_phone || booking.patientPhone || '—').trim();
 
-  // Payment status
+  // Payment status & pay-after-admin-approval gating
   const payStatus = (booking.payment_status || booking.paymentStatus || 'unpaid').toLowerCase();
   const isPaid = payStatus === 'paid';
   const payMethod = booking.payment_method || booking.paymentMethod || 'cash';
-  const isChipPending = payMethod === 'chip' && !isPaid;
+  const isTerminal = ['ditolak', 'dibatalkan', 'selesai'].includes(custStatus.code);
+  const canPayOnline = !isPending && !isTerminal && !isPaid;
 
   const closeModal = () => {
     modal.classList.remove('show');
@@ -659,14 +707,28 @@ export function openCustomerBookingDetails(booking) {
       </div>
 
       <div style="display:flex; justify-content:space-between; align-items:center; margin-top:6px; font-size:0.72rem; color:#64748B;">
-        <span>Kaedah Bayaran: <b>${payMethod === 'chip' ? 'Gerbang CHIP Online' : 'Tunai Semasa Ketibaan'}</b></span>
+        <span>Kaedah Bayaran: <b>${payMethod === 'chip' ? 'Gerbang CHIP Online' : 'Tunai / Bayar Selepas Lulus'}</b></span>
         <span style="font-weight:800; color:${isPaid ? '#059669' : '#D97706'};">${isPaid ? '✅ Lunas' : '⏳ Belum Bayar'}</span>
       </div>
 
-      ${isChipPending ? `
+      ${isPending && !isPaid ? `
+        <div style="margin-top:10px; background:#FFFBEB; border:1px solid #FDE68A; border-radius:8px; padding:9px 10px; font-size:0.73rem; color:#92400E; line-height:1.45;">
+          ⏳ <b>Menunggu Kelulusan HQ:</b> Pembayaran dalam talian (FPX / DuitNow / Kad) akan dibuka secara automatik sebaik sahaja tempahan ini diluluskan oleh HQ.
+        </div>
+      ` : ''}
+
+      ${canPayOnline ? `
+        ${booking.payment_requested ? `
+          <div style="margin-top:10px; background:#F0FDFA; border:1px solid #99F6E4; border-radius:8px; padding:8px 10px; font-size:0.73rem; color:#0F766E; font-weight:700; line-height:1.4;">
+            📩 HQ telah meluluskan tempahan anda dan menghantar notis pembayaran. Sila lengkapkan bayaran di bawah.
+          </div>
+        ` : ''}
         <button type="button" id="btnDetailPayChip" style="width:100%; margin-top:10px; background:linear-gradient(135deg, #007D77 0%, #005F5A 100%); color:#fff; border:none; border-radius:8px; padding:10px; font-size:0.82rem; font-weight:800; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:6px; box-shadow:0 3px 10px rgba(0,125,119,0.25);">
-          <span>💳</span> <span>Bayar Sekarang (CHIP Online)</span>
+          <span>💳</span> <span>Bayar Sekarang (CHIP Online — FPX / DuitNow / Kad)</span>
         </button>
+        <div style="margin-top:6px; text-align:center; font-size:0.69rem; color:#64748B;">
+          Atau bayar secara tunai kepada pemandu semasa ambulans tiba.
+        </div>
       ` : ''}
     </div>
 

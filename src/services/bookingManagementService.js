@@ -127,14 +127,16 @@ export function deriveCustomerStatus(booking) {
 
   const bStatus = (booking.booking_status || booking.bookingStatus || '').toLowerCase().trim();
   const aStatus = (booking.assignment_status || booking.assignmentStatus || '').toLowerCase().trim();
-  const tStatus = (booking.trip_status || booking.tripStatus || booking.status || '').toLowerCase().trim();
+  const rawTrip = (booking.trip_status || booking.tripStatus || '').toLowerCase().trim();
+  const rawLegacy = (booking.status || '').toLowerCase().trim();
+  const tStatus = (rawTrip && rawTrip !== 'not_started') ? rawTrip : (rawLegacy || rawTrip);
   const isSched = Boolean(booking.is_scheduled || booking.isScheduled);
 
   // 1. Rejected or Cancelled Terminal States
-  if (bStatus === 'rejected' || tStatus === 'rejected' || tStatus === 'ditolak') {
+  if (bStatus === 'rejected' || tStatus === 'rejected' || tStatus === 'ditolak' || rawLegacy === 'ditolak') {
     return CUSTOMER_STATUS.DITOLAK;
   }
-  if (bStatus === 'cancelled' || tStatus === 'cancelled' || tStatus === 'dibatalkan') {
+  if (bStatus === 'cancelled' || tStatus === 'cancelled' || tStatus === 'dibatalkan' || rawLegacy === 'dibatalkan') {
     return CUSTOMER_STATUS.DIBATALKAN;
   }
 
@@ -146,21 +148,38 @@ export function deriveCustomerStatus(booking) {
   // 3. Approved States
   if (bStatus === 'approved' || bStatus === 'diluluskan' || !bStatus) {
     // 3a. Trip actively en route or completed
-    if (tStatus === 'completed' || tStatus === 'selesai' || tStatus === 'arrived') {
+    if (tStatus === 'completed' || tStatus === 'selesai' || tStatus === 'arrived' || rawLegacy === 'selesai') {
       return CUSTOMER_STATUS.SELESAI;
     }
-    if (tStatus === 'en_route_destination' || tStatus === 'in transit' || tStatus === 'menuju destinasi' || tStatus === 'menuju hospital') {
+    if (
+      tStatus === 'en_route_destination' ||
+      tStatus === 'in transit' ||
+      tStatus === 'menuju destinasi' ||
+      tStatus === 'menuju hospital' ||
+      tStatus === 'tiba di hospital'
+    ) {
       return CUSTOMER_STATUS.MENUJU_DESTINASI;
     }
-    if (tStatus === 'arrived_pickup' || tStatus === 'on scene' || tStatus === 'tiba di pengambilan' || tStatus === 'di lokasi') {
+    if (
+      tStatus === 'arrived_pickup' ||
+      tStatus === 'on scene' ||
+      tStatus === 'tiba di pengambilan' ||
+      tStatus === 'di lokasi' ||
+      tStatus === 'di lokasi pengambilan'
+    ) {
       return CUSTOMER_STATUS.TIBA_DI_PENGAMBILAN;
     }
-    if (tStatus === 'en_route_pickup' || tStatus === 'dispatched' || tStatus === 'menuju pengambilan' || tStatus === 'menuju lokasi') {
+    if (
+      tStatus === 'en_route_pickup' ||
+      tStatus === 'dispatched' ||
+      tStatus === 'menuju pengambilan' ||
+      tStatus === 'menuju lokasi'
+    ) {
       return CUSTOMER_STATUS.MENUJU_PENGAMBILAN;
     }
 
     // 3b. Before trip starts: Assigned vs Awaiting Assignment vs Scheduled
-    if (aStatus === 'unassigned' || !booking.plate_number) {
+    if (aStatus === 'unassigned' || (!booking.plate_number && !booking.plateNumber)) {
       return CUSTOMER_STATUS.DILULUSKAN_MENUNGGU_AGIHAN;
     }
 
@@ -272,7 +291,8 @@ export async function createPatientBooking(bookingInput, allBookings = []) {
   if (!allBookings || allBookings.length === 0) {
     try {
       if (typeof localStorage !== 'undefined') {
-        const cached = JSON.parse(localStorage.getItem('amc_local_bookings') || '[]');
+        const rawAll = localStorage.getItem('amc_all_bookings') || localStorage.getItem('amc_local_bookings') || '[]';
+        const cached = JSON.parse(rawAll);
         if (Array.isArray(cached) && cached.length > 0) {
           allBookings = cached;
         }
@@ -610,6 +630,93 @@ export async function approveBookingRequest({
         .eq('invoice_number', updatedBooking.invoice_number);
     } catch (e) {
       console.warn('Notice syncing approval to Supabase:', e.message);
+    }
+  }
+
+  return { success: true, data: updatedBooking };
+}
+
+/**
+ * Admin: Request Payment from Customer (Post-Approval)
+ * Marks payment_requested = true, logs audit trail, broadcasts sync event,
+ * and sends an in-app notification so the patient sees the payment prompt immediately.
+ */
+export async function requestBookingPayment({
+  booking,
+  adminUser = { name: 'Pegawai Operasi HQ', email: 'pengurus@alfarhain.my' }
+}) {
+  if (!booking) return { success: false, error: 'Tempahan tidak ditemui.' };
+
+  const custStatus = deriveCustomerStatus(booking);
+  if (custStatus.code === 'menunggu_kelulusan') {
+    return {
+      success: false,
+      error: 'Sila luluskan tempahan ini terlebih dahulu sebelum meminta bayaran daripada pelanggan.'
+    };
+  }
+  if (['ditolak', 'dibatalkan'].includes(custStatus.code)) {
+    return {
+      success: false,
+      error: 'Tempahan yang ditolak atau dibatalkan tidak boleh diminta bayaran.'
+    };
+  }
+  if ((booking.payment_status || booking.paymentStatus || 'unpaid').toLowerCase() === 'paid') {
+    return {
+      success: false,
+      error: 'Tempahan ini telah pun dibayar.'
+    };
+  }
+
+  const nowIso = new Date().toISOString();
+  const currentVersion = Number(booking.version || 1);
+  const amount = Number(booking.total_fare || booking.totalFare || 250.00);
+  const inv = booking.invoice_number || booking.invoiceNumber;
+
+  const updatedBooking = {
+    ...booking,
+    payment_requested: true,
+    payment_requested_at: nowIso,
+    version: currentVersion + 1,
+    audit_trail: [
+      ...(booking.audit_trail || []),
+      {
+        action: 'PAYMENT_REQUESTED',
+        actor: adminUser.name || 'Pegawai Operasi HQ',
+        actorEmail: adminUser.email || '',
+        timestamp: nowIso,
+        amount,
+        notes: `Notis permintaan bayaran (RM${amount.toFixed(2)}) dihantar kepada pelanggan.`
+      }
+    ],
+    updated_at: nowIso
+  };
+
+  saveLocalBookingCache(updatedBooking);
+  broadcastSyncEvent('UPDATE_BOOKING', updatedBooking);
+
+  createInAppNotification({
+    bookingId: updatedBooking.id,
+    bookingRef: inv,
+    recipientEmail: updatedBooking.patient_email,
+    recipientRole: 'customer',
+    title: 'Permintaan Pembayaran Tempahan',
+    message: `Tempahan ${inv} (RM${amount.toFixed(2)}) telah diluluskan oleh HQ. Sila klik "Bayar" di Profil > Rekod Perkhidmatan untuk membuat pembayaran dalam talian (FPX / DuitNow / Kad).`,
+    notificationType: 'PAYMENT_REQUESTED'
+  });
+
+  const supabase = getSupabaseClient();
+  if (supabase) {
+    try {
+      await supabase
+        .from('ambulance_bookings')
+        .update({
+          version: updatedBooking.version,
+          audit_trail: updatedBooking.audit_trail,
+          updated_at: updatedBooking.updated_at
+        })
+        .eq('invoice_number', inv);
+    } catch (e) {
+      console.warn('Notice syncing payment request to Supabase:', e.message);
     }
   }
 
@@ -1080,17 +1187,19 @@ export async function customerCancelOrRequestBooking({
 export async function customerRequestReschedule({
   booking,
   newTime,
+  newScheduledTime,
   reason,
   customerEmail
 }) {
+  const targetTime = newTime || newScheduledTime;
   if (!booking) return { success: false, error: 'Tempahan tidak ditemui.' };
-  if (!newTime) return { success: false, error: 'Sila pilih masa baharu.' };
+  if (!targetTime) return { success: false, error: 'Sila pilih masa baharu.' };
 
   const currentVersion = Number(booking.version || 1);
   const updated = {
     ...booking,
     reschedule_requested: true,
-    reschedule_request_time: new Date(newTime).toISOString(),
+    reschedule_request_time: new Date(targetTime).toISOString(),
     reschedule_request_at: new Date().toISOString(),
     version: currentVersion + 1,
     audit_trail: [
@@ -1099,7 +1208,7 @@ export async function customerRequestReschedule({
         action: 'RESCHEDULE_REQUESTED',
         actor: customerEmail || booking.patient_name || 'Pelanggan',
         timestamp: new Date().toISOString(),
-        newTime: new Date(newTime).toISOString(),
+        newTime: new Date(targetTime).toISOString(),
         reason: reason || 'Permohonan jadual semula oleh pelanggan.'
       }
     ],
@@ -1115,7 +1224,7 @@ export async function customerRequestReschedule({
     recipientEmail: 'admin@alfarhain.my',
     recipientRole: 'admin',
     title: 'Permohonan Jadual Semula',
-    message: `Tempahan ${updated.invoice_number} memohon anjakan masa ke ${new Date(newTime).toLocaleString('ms-MY')}.`,
+    message: `Tempahan ${updated.invoice_number} memohon anjakan masa ke ${new Date(targetTime).toLocaleString('ms-MY')}.`,
     notificationType: 'RESCHEDULE_REQUESTED'
   });
 

@@ -7,6 +7,7 @@
 import {
   deriveCustomerStatus,
   approveBookingRequest,
+  requestBookingPayment,
   rejectBookingRequest,
   assignBookingResources,
   updateTripProgress,
@@ -587,9 +588,14 @@ export function renderBookingDetailDrawer(booking) {
   };
 
   const amount = Number(booking.total_fare || booking.totalFare || 250.00);
+  const isPaid = (booking.payment_status || booking.paymentStatus || 'unpaid').toLowerCase() === 'paid';
+  const canRequestPayment = !isPending && !['ditolak', 'dibatalkan'].includes(custStatus.code) && !isPaid;
   const patientPhone = (booking.patient_phone || booking.patientPhone || '').replace(/\s+/g, '');
   const cleanPhoneForWa = patientPhone.replace(/[^0-9]/g, '');
-  const waUrl = cleanPhoneForWa ? `https://wa.me/${cleanPhoneForWa.startsWith('6') ? cleanPhoneForWa : '60' + cleanPhoneForWa.replace(/^0/, '')}?text=Salam%20dari%20Al-Farhain%20AMC%20Ambulans%20berkenaan%20tempahan%20${encodeURIComponent(inv)}` : '#';
+  const waPhonePrefix = cleanPhoneForWa ? (cleanPhoneForWa.startsWith('6') ? cleanPhoneForWa : '60' + cleanPhoneForWa.replace(/^0/, '')) : '';
+  const waUrl = waPhonePrefix ? `https://wa.me/${waPhonePrefix}?text=Salam%20dari%20Al-Farhain%20AMC%20Ambulans%20berkenaan%20tempahan%20${encodeURIComponent(inv)}` : '#';
+  const waPaymentText = `Salam sejahtera ${booking.patient_name || 'Pelanggan'}, tempahan ambulans Al-Farhain AMC (${inv}) berjumlah RM${amount.toFixed(2)} telah DILULUSKAN oleh HQ. Anda kini boleh membuat pembayaran dalam talian melalui Portal Pelanggan (Profil > Rekod Perkhidmatan > Bayar) atau bayar tunai semasa ambulans tiba. Terima kasih.`;
+  const waPaymentUrl = waPhonePrefix ? `https://wa.me/${waPhonePrefix}?text=${encodeURIComponent(waPaymentText)}` : '#';
 
   const originName = booking.origin_name || booking.pickup_address || booking.pickupAddress || 'Lokasi Pesakit';
   const destName = booking.destination_name || booking.destinationName || 'Hospital Pilihan';
@@ -709,7 +715,7 @@ export function renderBookingDetailDrawer(booking) {
               <span class="badge-status-pill amber" style="font-size:0.68rem;">Perlu Tindakan</span>
             </div>
             <p style="font-size: 0.74rem; color: #475569; margin: 0 0 12px; line-height: 1.4;">
-              Permohonan ini baru dihantar oleh pelanggan dan memerlukan kelulusan rasmi HQ sebelum ambulans dan krew diagihkan.
+              Permohonan ini baru dihantar oleh pelanggan dan memerlukan kelulusan rasmi HQ sebelum pembayaran dalam talian (FPX / DuitNow / Kad) dibuka kepada pelanggan dan ambulans diagihkan.
             </p>
             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
               <button type="button" id="btnDrawerApprove" style="background: #059669; color: #FFFFFF; border: none; border-radius: 8px; padding: 9px; font-weight: 800; font-size: 0.8rem; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px; box-shadow: 0 2px 6px rgba(5,150,105,0.25);">
@@ -718,6 +724,35 @@ export function renderBookingDetailDrawer(booking) {
               <button type="button" id="btnDrawerReject" style="background: #DC2626; color: #FFFFFF; border: none; border-radius: 8px; padding: 9px; font-weight: 800; font-size: 0.8rem; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px;">
                 <span>✕</span> <span>Tolak Tempahan</span>
               </button>
+            </div>
+          </div>
+        ` : ''}
+
+        <!-- Post-Approval Payment Request Card -->
+        ${canRequestPayment ? `
+          <div class="drawer-section-card" style="border-left: 4px solid #0D9488; background: #F0FDFA;">
+            <div class="drawer-card-header">
+              <h4 class="drawer-card-title" style="color: #0F766E;">
+                <span>💳</span> <span>Tindakan Bayaran Pelanggan (RM ${amount.toFixed(2)})</span>
+              </h4>
+              ${booking.payment_requested ? `
+                <span class="badge-status-pill green" style="font-size:0.68rem;">✓ Notis Dihantar</span>
+              ` : `
+                <span class="badge-status-pill amber" style="font-size:0.68rem;">Belum Bayar</span>
+              `}
+            </div>
+            <p style="font-size: 0.73rem; color: #115E59; margin: 0 0 10px; line-height: 1.4;">
+              Tempahan telah diluluskan — butang bayaran dalam talian kini terbuka di Portal Pelanggan. Hantar notis permintaan bayaran sekiranya diperlukan.
+            </p>
+            <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+              <button type="button" id="btnDrawerRequestPayment" style="flex: 1; min-width: 170px; background: #0D9488; color: #FFFFFF; border: none; border-radius: 8px; padding: 8px 12px; font-weight: 800; font-size: 0.76rem; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px; box-shadow: 0 2px 6px rgba(13,148,136,0.22);">
+                <span>📩</span> <span>${booking.payment_requested ? 'Hantar Semula Notis Bayaran' : 'Minta Bayaran Pelanggan'}</span>
+              </button>
+              ${waPhonePrefix ? `
+                <a href="${waPaymentUrl}" target="_blank" rel="noopener noreferrer" style="background: #FFFFFF; color: #047857; border: 1.5px solid #A7F3D0; border-radius: 8px; padding: 8px 12px; font-weight: 800; font-size: 0.76rem; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: 5px;">
+                  <span>💬</span> <span>WhatsApp</span>
+                </a>
+              ` : ''}
             </div>
           </div>
         ` : ''}
@@ -1037,6 +1072,11 @@ export function renderBookingDetailDrawer(booking) {
           </div>
 
           ${(booking.payment_status || 'unpaid').toLowerCase() !== 'paid' ? `
+            ${canRequestPayment ? `
+              <button type="button" id="btnDrawerRequestPaymentTab3" style="width: 100%; margin-bottom: 8px; background: #0D9488; color: #FFFFFF; border: none; border-radius: 8px; padding: 9px; font-weight: 800; font-size: 0.78rem; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px; box-shadow: 0 2px 6px rgba(13,148,136,0.2);">
+                <span>📩</span> <span>${booking.payment_requested ? 'Hantar Semula Notis Bayaran ke Pelanggan' : 'Minta Bayaran Pelanggan (Notis Aplikasi)'}</span>
+              </button>
+            ` : ''}
             <button type="button" id="btnDrawerMarkPaidCash" style="width: 100%; background: #059669; color: #FFFFFF; border: none; border-radius: 8px; padding: 9px; font-weight: 800; font-size: 0.78rem; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px; box-shadow: 0 2px 6px rgba(5,150,105,0.2);">
               <span>💵</span> <span>Tanda Telah Bayar (Terima Tunai)</span>
             </button>
@@ -1235,6 +1275,29 @@ export function renderBookingDetailDrawer(booking) {
       }
     });
   }
+
+  // Request Payment from Customer listeners (Tab 1 & Tab 3)
+  const attachRequestPaymentHandler = (btnEl) => {
+    if (!btnEl) return;
+    btnEl.addEventListener('click', async () => {
+      const origHtml = btnEl.innerHTML;
+      btnEl.disabled = true;
+      btnEl.innerHTML = '<span>⏳ Menghantar notis bayaran...</span>';
+      const res = await requestBookingPayment({
+        booking,
+        adminUser: activeAdminUser
+      });
+      if (res.success) {
+        handleUpdatedBooking(res.data);
+      } else {
+        alert(res.error || 'Gagal menghantar permintaan bayaran.');
+        btnEl.disabled = false;
+        btnEl.innerHTML = origHtml;
+      }
+    });
+  };
+  attachRequestPaymentHandler(document.getElementById('btnDrawerRequestPayment'));
+  attachRequestPaymentHandler(document.getElementById('btnDrawerRequestPaymentTab3'));
 
   // Mark Cash Paid listener
   const btnMarkPaidCash = document.getElementById('btnDrawerMarkPaidCash');

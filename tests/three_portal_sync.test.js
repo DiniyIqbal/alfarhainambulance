@@ -1,0 +1,334 @@
+// =========================================================================
+// AL-FARHAIN AMBULANCE MEDICAL SYSTEM (AFAMS)
+// END-TO-END 3-PORTAL SYNCHRONIZATION VERIFICATION SUITE
+// Verifies Patient Portal <-> Web Admin Portal <-> Driver Portal Live Sync
+// =========================================================================
+
+import assert from 'assert';
+
+// Mock browser environment (localStorage, window events, BroadcastChannel)
+const storageMap = new Map();
+globalThis.localStorage = {
+  getItem: (k) => (storageMap.has(k) ? storageMap.get(k) : null),
+  setItem: (k, v) => storageMap.set(k, String(v)),
+  removeItem: (k) => storageMap.delete(k),
+  clear: () => storageMap.clear()
+};
+
+const windowListeners = new Map();
+globalThis.window = {
+  addEventListener: (type, fn) => {
+    if (!windowListeners.has(type)) windowListeners.set(type, new Set());
+    windowListeners.get(type).add(fn);
+  },
+  removeEventListener: (type, fn) => {
+    windowListeners.get(type)?.delete(fn);
+  },
+  dispatchEvent: (evt) => {
+    const fns = windowListeners.get(evt.type);
+    if (fns) fns.forEach((fn) => fn(evt));
+  }
+};
+globalThis.CustomEvent = class CustomEvent {
+  constructor(type, opts = {}) {
+    this.type = type;
+    this.detail = opts.detail;
+  }
+};
+
+const bcInstances = new Set();
+globalThis.BroadcastChannel = class MockBroadcastChannel {
+  constructor(name) {
+    this.name = name;
+    this.onmessage = null;
+    bcInstances.add(this);
+  }
+  postMessage(data) {
+    for (const inst of bcInstances) {
+      if (inst !== this && inst.name === this.name && typeof inst.onmessage === 'function') {
+        inst.onmessage({ data });
+      }
+    }
+  }
+  close() {
+    bcInstances.delete(this);
+  }
+};
+
+import {
+  createPatientBooking,
+  approveBookingRequest,
+  requestBookingPayment,
+  assignBookingResources,
+  deriveCustomerStatus,
+  calculateAdminDashboardKpis,
+  customerRequestReschedule
+} from '../src/services/bookingManagementService.js';
+
+import {
+  subscribeToUnifiedSync,
+  updateBookingStatusInSupabase,
+  fetchActiveMissionForDriver,
+  fetchPatientBookingsFromSupabase
+} from '../src/services/supabaseClient.js';
+
+async function runSuite() {
+  console.log('\n=============================================================');
+  console.log('🔄 RUNNING 3-PORTAL SYNCHRONIZATION VERIFICATION SUITE');
+  console.log('   (Patient Portal <-> Web Admin Portal <-> Driver Portal)');
+  console.log('=============================================================\n');
+
+  let passed = 0;
+  let failed = 0;
+
+  async function test(title, fn) {
+    try {
+      await fn();
+      console.log(`  ✓ ${title}`);
+      passed++;
+    } catch (err) {
+      console.error(`  ✗ ${title}`);
+      console.error(`    ${err.message}`);
+      failed++;
+    }
+  }
+
+  // Simulated Live State in the 3 Portals
+  let adminBookings = [];
+  let patientBookings = [];
+  let driverActiveMission = null;
+
+  // Subscribe Admin Portal, Patient Portal, and Driver Portal to Unified Sync
+  const unsubAdmin = subscribeToUnifiedSync({
+    onNewBooking: (b) => {
+      adminBookings.unshift(b);
+    },
+    onUpdateBooking: (b) => {
+      const idx = adminBookings.findIndex(x => x.invoice_number === b.invoice_number);
+      if (idx >= 0) adminBookings[idx] = { ...adminBookings[idx], ...b };
+      else adminBookings.unshift(b);
+    }
+  });
+
+  const unsubPatient = subscribeToUnifiedSync({
+    onNewBooking: (b) => {
+      patientBookings.unshift(b);
+    },
+    onUpdateBooking: (b) => {
+      const idx = patientBookings.findIndex(x => x.invoice_number === b.invoice_number);
+      if (idx >= 0) patientBookings[idx] = { ...patientBookings[idx], ...b };
+      else patientBookings.unshift(b);
+    }
+  });
+
+  const unsubDriver = subscribeToUnifiedSync({
+    onNewBooking: (b) => {
+      if (b.assignment_status === 'assigned' || b.plate_number) {
+        driverActiveMission = b;
+      }
+    },
+    onUpdateBooking: (b) => {
+      if (b.assignment_status === 'assigned' || b.plate_number === 'VPQ 7606' || (driverActiveMission && driverActiveMission.invoice_number === b.invoice_number)) {
+        driverActiveMission = { ...(driverActiveMission || {}), ...b };
+      }
+    }
+  });
+
+  let sharedInvoice = '';
+
+  await test('1. Patient -> Admin Sync: Patient submits booking, Admin Portal receives it immediately', async () => {
+    localStorage.clear();
+    const res = await createPatientBooking({
+      invoiceNumber: 'AMC-SYNC-9001',
+      hubId: 'kok_lanas',
+      originName: 'Bandar Kota Bharu',
+      destinationName: 'Hospital Raja Perempuan Zainab II',
+      pickupCoords: [6.1254, 102.2381],
+      distanceKm: 26.5,
+      packageId: 'pkg_kecemasan_standard',
+      patientName: 'Encik Razak bin Ali',
+      patientPhone: '013-9147606',
+      patientEmail: 'razak@alfarhain.my'
+    });
+
+    assert.strictEqual(res.success, true);
+    sharedInvoice = res.data.invoice_number;
+
+    // Admin Portal immediately received it via Unified Sync
+    const inAdmin = adminBookings.find(b => b.invoice_number === sharedInvoice);
+    assert.ok(inAdmin, 'Admin Portal did not receive new booking event');
+    assert.strictEqual(deriveCustomerStatus(inAdmin).code, 'menunggu_kelulusan');
+
+    // Driver Portal should NOT treat an unapproved, unassigned booking as its active mission yet
+    assert.strictEqual(driverActiveMission, null);
+  });
+
+  await test('2. Admin -> Patient Sync: Admin approves booking, Patient Portal updates to Menunggu Agihan', async () => {
+    const target = adminBookings.find(b => b.invoice_number === sharedInvoice);
+    const res = await approveBookingRequest({
+      booking: target,
+      adminUser: { name: 'Pegawai Operasi HQ', email: 'pengurus@alfarhain.my' }
+    });
+
+    assert.strictEqual(res.success, true);
+
+    const inPatient = patientBookings.find(b => b.invoice_number === sharedInvoice);
+    assert.ok(inPatient, 'Patient Portal did not receive approval update');
+    assert.strictEqual(inPatient.booking_status, 'approved');
+    assert.strictEqual(deriveCustomerStatus(inPatient).code, 'menunggu_agihan');
+  });
+
+  await test('3. Admin -> Driver & Patient Sync: Admin assigns VPQ 7606 & Abe Di, both Driver & Patient sync immediately', async () => {
+    const target = adminBookings.find(b => b.invoice_number === sharedInvoice);
+    const res = await assignBookingResources({
+      booking: target,
+      provider: { id: null, name: 'Al-Farhain AMC' },
+      vehicle: { plateNumber: 'VPQ 7606' },
+      driver: { name: 'Abe Di / Syalihan', phone: '013-914 7606' },
+      crew: ['Clinic Assistant (CA)'],
+      adminUser: { name: 'Pegawai Operasi HQ', email: 'pengurus@alfarhain.my' },
+      allBookings: adminBookings
+    });
+
+    assert.strictEqual(res.success, true);
+
+    // Driver Portal received the newly assigned mission via live sync AND fetchActiveMissionForDriver
+    assert.ok(driverActiveMission, 'Driver Portal did not receive assigned mission via live sync');
+    assert.strictEqual(driverActiveMission.invoice_number, sharedInvoice);
+    assert.strictEqual(driverActiveMission.plate_number, 'VPQ 7606');
+
+    const fetchedForDriver = await fetchActiveMissionForDriver('VPQ 7606');
+    assert.ok(fetchedForDriver, 'fetchActiveMissionForDriver failed to locate assigned mission');
+    assert.strictEqual(fetchedForDriver.invoice_number, sharedInvoice);
+
+    // Patient Portal received ambulance plate and driver name
+    const inPatient = patientBookings.find(b => b.invoice_number === sharedInvoice);
+    assert.strictEqual(inPatient.plate_number, 'VPQ 7606');
+    assert.strictEqual(inPatient.driver_name, 'Abe Di / Syalihan');
+  });
+
+  await test('4. Driver -> Patient & Admin Sync: Driver progresses through all trip stages (Menuju Lokasi -> Di Lokasi -> Menuju Hospital -> Selesai)', async () => {
+    // Step A: Driver starts trip to pickup ("Menuju Lokasi")
+    await updateBookingStatusInSupabase(sharedInvoice, 'Menuju Lokasi');
+    let inPatient = patientBookings.find(b => b.invoice_number === sharedInvoice);
+    let inAdmin = adminBookings.find(b => b.invoice_number === sharedInvoice);
+    assert.strictEqual(inPatient.trip_status, 'en_route_pickup');
+    assert.strictEqual(deriveCustomerStatus(inPatient).code, 'menuju_pengambilan');
+    assert.strictEqual(deriveCustomerStatus(inAdmin).code, 'menuju_pengambilan');
+
+    // Step B: Driver arrives at pickup ("Di Lokasi Pengambilan")
+    await updateBookingStatusInSupabase(sharedInvoice, 'Di Lokasi Pengambilan');
+    inPatient = patientBookings.find(b => b.invoice_number === sharedInvoice);
+    inAdmin = adminBookings.find(b => b.invoice_number === sharedInvoice);
+    assert.strictEqual(inPatient.trip_status, 'arrived_pickup');
+    assert.strictEqual(deriveCustomerStatus(inPatient).code, 'tiba_pengambilan');
+    assert.strictEqual(deriveCustomerStatus(inAdmin).code, 'tiba_pengambilan');
+
+    // Step C: Driver departs for hospital ("Menuju Hospital")
+    await updateBookingStatusInSupabase(sharedInvoice, 'Menuju Hospital');
+    inPatient = patientBookings.find(b => b.invoice_number === sharedInvoice);
+    inAdmin = adminBookings.find(b => b.invoice_number === sharedInvoice);
+    assert.strictEqual(inPatient.trip_status, 'en_route_destination');
+    assert.strictEqual(deriveCustomerStatus(inPatient).code, 'menuju_destinasi');
+    assert.strictEqual(deriveCustomerStatus(inAdmin).code, 'menuju_destinasi');
+
+    // Admin KPI reflects 1 ongoing mission
+    const kpisDuring = calculateAdminDashboardKpis(adminBookings, 'all');
+    assert.strictEqual(kpisDuring.ongoing, 1);
+
+    // Step D: Driver completes handover ("Selesai")
+    await updateBookingStatusInSupabase(sharedInvoice, 'Selesai');
+    inPatient = patientBookings.find(b => b.invoice_number === sharedInvoice);
+    inAdmin = adminBookings.find(b => b.invoice_number === sharedInvoice);
+    assert.strictEqual(inPatient.trip_status, 'completed');
+    assert.strictEqual(deriveCustomerStatus(inPatient).code, 'selesai');
+    assert.strictEqual(deriveCustomerStatus(inAdmin).code, 'selesai');
+
+    // Admin KPI reflects 0 ongoing and 1 completedToday
+    const kpisAfter = calculateAdminDashboardKpis(adminBookings, 'all');
+    assert.strictEqual(kpisAfter.ongoing, 0);
+    assert.strictEqual(kpisAfter.completedToday, 1);
+  });
+
+  await test('5. Patient -> Admin Sync: Patient requests reschedule on an approved booking, Admin Portal receives alert flag', async () => {
+    const resCreate = await createPatientBooking({
+      invoiceNumber: 'AMC-SYNC-9002',
+      hubId: 'kok_lanas',
+      originName: 'Kubang Kerian',
+      destinationName: 'HUSM',
+      pickupCoords: [6.0984, 102.2781],
+      distanceKm: 15.0,
+      packageId: 'pkg_bukan_kecemasan',
+      patientName: 'Puan Siti',
+      patientPhone: '019-9887766',
+      patientEmail: 'siti@alfarhain.my',
+      isScheduled: true,
+      scheduledTime: new Date(Date.now() + 3600 * 1000).toISOString()
+    });
+    assert.strictEqual(resCreate.success, true);
+
+    const approved = await approveBookingRequest({ booking: resCreate.data });
+    assert.strictEqual(approved.success, true);
+
+    const newTime = new Date(Date.now() + 7200 * 1000).toISOString();
+    const resched = await customerRequestReschedule({
+      booking: approved.data,
+      newScheduledTime: newTime,
+      customerEmail: 'siti@alfarhain.my'
+    });
+    assert.strictEqual(resched.success, true);
+
+    const inAdmin = adminBookings.find(b => b.invoice_number === 'AMC-SYNC-9002');
+    assert.strictEqual(inAdmin.reschedule_requested, true);
+
+    // Also verify fetchPatientBookingsFromSupabase returns Puan Siti's booking from cache
+    const patientFetched = await fetchPatientBookingsFromSupabase({ email: 'siti@alfarhain.my' });
+    assert.ok(patientFetched.some(b => b.invoice_number === 'AMC-SYNC-9002'));
+  });
+
+  await test('6. Pay-After-Admin-Approval Sync: Blocks payment request before approval, unlocks & syncs after approval', async () => {
+    const resCreate = await createPatientBooking({
+      invoiceNumber: 'AMC-SYNC-9003',
+      hubId: 'kok_lanas',
+      originName: 'Pasir Puteh',
+      destinationName: 'HRPZ II',
+      pickupCoords: [5.8362, 102.4079],
+      distanceKm: 32.0,
+      packageId: 'pkg_kecemasan_standard',
+      patientName: 'Encik Razak',
+      patientPhone: '013-5556677',
+      patientEmail: 'razak@alfarhain.my'
+    });
+    assert.strictEqual(resCreate.success, true);
+
+    // Before approval: requesting payment must be blocked
+    const blockedReq = await requestBookingPayment({ booking: resCreate.data });
+    assert.strictEqual(blockedReq.success, false);
+
+    // Admin approves booking
+    const approved = await approveBookingRequest({ booking: resCreate.data });
+    assert.strictEqual(approved.success, true);
+
+    // After approval: Admin requests payment -> syncs payment_requested to Patient Portal
+    const payReq = await requestBookingPayment({ booking: approved.data });
+    assert.strictEqual(payReq.success, true);
+    assert.strictEqual(payReq.data.payment_requested, true);
+    assert.ok(payReq.data.audit_trail.some(a => a.action === 'PAYMENT_REQUESTED'));
+
+    const inPatient = patientBookings.find(b => b.invoice_number === 'AMC-SYNC-9003');
+    assert.ok(inPatient, 'Patient Portal did not receive payment request sync');
+    assert.strictEqual(inPatient.payment_requested, true);
+  });
+
+  unsubAdmin();
+  unsubPatient();
+  unsubDriver();
+
+  console.log('\n-------------------------------------------------------------');
+  console.log(`Results: ${passed} passed, ${failed} failed`);
+  console.log('-------------------------------------------------------------\n');
+
+  if (failed > 0) process.exit(1);
+}
+
+runSuite();

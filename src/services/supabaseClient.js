@@ -131,7 +131,15 @@ export function broadcastSyncEvent(type, data) {
   } catch (e) {}
 
   try {
-    localStorage.setItem('amc_last_sync_event', JSON.stringify(payload));
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem('amc_last_sync_event', JSON.stringify(payload));
+    }
+  } catch (e) {}
+
+  try {
+    if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('amc-sync-event', { detail: payload }));
+    }
   } catch (e) {}
 }
 
@@ -427,12 +435,46 @@ export async function fetchPatientBookingsFromSupabase(user) {
   });
 }
 
+// Helper: derive canonical trip_status from legacy/Malay driver status strings
+function mapDriverStatusToTripStatus(statusStr) {
+  const s = (statusStr || '').toLowerCase().trim();
+  if (!s) return null;
+  if (s === 'selesai' || s === 'completed' || s === 'arrived') return 'completed';
+  if (s.includes('hospital') || s.includes('destinasi') || s === 'in transit' || s === 'en_route_destination') return 'en_route_destination';
+  if (s.includes('di lokasi') || s.includes('tiba di pengambilan') || s === 'on scene' || s === 'arrived_pickup') return 'arrived_pickup';
+  if (s.includes('menuju') || s === 'dispatched' || s === 'en route' || s === 'en_route_pickup') return 'en_route_pickup';
+  if (s === 'diterima' || s === 'accepted' || s === 'not_started') return 'not_started';
+  return null;
+}
+
 // Update booking status (e.g. En Route, On Scene, In Transit, Arrived)
 export async function updateBookingStatusInSupabase(invoiceNumber, newStatus, extraData = {}) {
+  const mappedTripStatus = extraData.trip_status || mapDriverStatusToTripStatus(newStatus);
+  const nowIso = new Date().toISOString();
+
+  // Merge with existing cached record if available so full booking state is preserved across portals
+  let existingRecord = {};
+  try {
+    if (typeof localStorage !== 'undefined') {
+      const raw = localStorage.getItem('amc_all_bookings');
+      const list = raw ? JSON.parse(raw) : [];
+      const found = list.find(b => (b.invoice_number || b.invoiceNumber) === invoiceNumber);
+      if (found) existingRecord = found;
+    }
+  } catch (e) {}
+
+  const nextVersion = Number(existingRecord.version || 1) + 1;
   const updatePayload = {
+    ...existingRecord,
     invoice_number: invoiceNumber,
+    invoiceNumber: invoiceNumber,
     status: newStatus,
-    updated_at: new Date().toISOString(),
+    ...(mappedTripStatus ? { trip_status: mappedTripStatus, tripStatus: mappedTripStatus } : {}),
+    ...(mappedTripStatus === 'completed' ? { completed_at: nowIso } : {}),
+    booking_status: existingRecord.booking_status || 'approved',
+    assignment_status: existingRecord.assignment_status || 'assigned',
+    version: nextVersion,
+    updated_at: nowIso,
     ...extraData
   };
 
@@ -444,7 +486,12 @@ export async function updateBookingStatusInSupabase(invoiceNumber, newStatus, ex
   if (!supabase) return { success: true, offline: true, data: updatePayload };
 
   try {
-    const fieldsToUpdate = { status: newStatus, updated_at: updatePayload.updated_at };
+    const fieldsToUpdate = {
+      status: newStatus,
+      updated_at: updatePayload.updated_at
+    };
+    if (mappedTripStatus) fieldsToUpdate.trip_status = mappedTripStatus;
+    if (mappedTripStatus === 'completed') fieldsToUpdate.completed_at = nowIso;
     if (extraData.payment_status) fieldsToUpdate.payment_status = extraData.payment_status;
 
     let { data, error } = await supabase
@@ -453,7 +500,7 @@ export async function updateBookingStatusInSupabase(invoiceNumber, newStatus, ex
       .eq('invoice_number', invoiceNumber)
       .select();
 
-    if (error && error.message.includes('payment_status')) {
+    if (error && (error.message.includes('payment_status') || error.message.includes('trip_status') || error.message.includes('completed_at'))) {
       const retry = await supabase
         .from('ambulance_bookings')
         .update({ status: newStatus, updated_at: updatePayload.updated_at })
@@ -464,7 +511,7 @@ export async function updateBookingStatusInSupabase(invoiceNumber, newStatus, ex
     }
 
     if (error) return { success: false, error: error.message };
-    return { success: true, data };
+    return { success: true, data: (Array.isArray(data) && data[0]) ? data[0] : updatePayload };
   } catch (err) {
     return { success: false, error: err.message };
   }
@@ -482,6 +529,8 @@ export async function fetchActiveMissionForDriver(plateNumber = 'VPQ 7606') {
         .select('*')
         .neq('status', 'Selesai')
         .neq('status', 'Cancelled')
+        .neq('status', 'Ditolak')
+        .neq('status', 'Dibatalkan')
         .order('created_at', { ascending: false })
         .limit(1);
 
@@ -497,11 +546,36 @@ export async function fetchActiveMissionForDriver(plateNumber = 'VPQ 7606') {
 
   // Fallback (offline / demo only): check localStorage
   try {
-    const raw = localStorage.getItem('amc_all_bookings');
-    if (raw) {
-      const all = JSON.parse(raw);
-      const active = all.find(b => b.status !== 'Selesai' && b.status !== 'Cancelled');
-      if (active) return active;
+    if (typeof localStorage !== 'undefined') {
+      const raw = localStorage.getItem('amc_all_bookings');
+      if (raw) {
+        const all = JSON.parse(raw);
+        const normPlate = (plateNumber || '').toUpperCase().trim();
+        // Prefer an active assigned mission matching this driver's ambulance plate
+        const assignedToPlate = all.find(b => {
+          const bPlate = (b.plate_number || b.plateNumber || '').toUpperCase().trim();
+          const bSt = (b.status || '').toLowerCase();
+          const tSt = (b.trip_status || '').toLowerCase();
+          const bkSt = (b.booking_status || '').toLowerCase();
+          const isTerminal = ['selesai', 'completed', 'cancelled', 'ditolak', 'dibatalkan', 'rejected'].includes(bSt) ||
+            ['completed'].includes(tSt) ||
+            ['rejected', 'cancelled'].includes(bkSt);
+          return !isTerminal && bPlate && (!normPlate || bPlate === normPlate);
+        });
+        if (assignedToPlate) return assignedToPlate;
+
+        const anyActiveAssigned = all.find(b => {
+          const bPlate = (b.plate_number || b.plateNumber || '').trim();
+          const bSt = (b.status || '').toLowerCase();
+          const tSt = (b.trip_status || '').toLowerCase();
+          const bkSt = (b.booking_status || '').toLowerCase();
+          const isTerminal = ['selesai', 'completed', 'cancelled', 'ditolak', 'dibatalkan', 'rejected'].includes(bSt) ||
+            ['completed'].includes(tSt) ||
+            ['rejected', 'cancelled'].includes(bkSt);
+          return !isTerminal && Boolean(bPlate);
+        });
+        if (anyActiveAssigned) return anyActiveAssigned;
+      }
     }
   } catch (e) {}
 
@@ -516,10 +590,15 @@ export function subscribeToUnifiedSync({ onNewBooking, onUpdateBooking, onStatus
     if (!data) return;
     const inv = data.invoice_number || data.invoiceNumber || 'unknown';
     const st = data.status || '';
-    const key = `${eventType}_${inv}_${st}`;
+    const tSt = data.trip_status || data.tripStatus || '';
+    const bSt = data.booking_status || data.bookingStatus || '';
+    const aSt = data.assignment_status || data.assignmentStatus || '';
+    const pSt = data.payment_status || data.paymentStatus || '';
+    const ver = data.version || '';
+    const key = `${eventType}_${inv}_${st}_${tSt}_${bSt}_${aSt}_${pSt}_${ver}`;
     const now = Date.now();
     if (processedEvents.has(key) && (now - processedEvents.get(key) < 1200)) {
-      return; // deduplicate
+      return; // deduplicate identical state within 1.2s
     }
     processedEvents.set(key, now);
     if (processedEvents.size > 50) {
@@ -553,7 +632,7 @@ export function subscribeToUnifiedSync({ onNewBooking, onUpdateBooking, onStatus
     if (onStatusChange) onStatusChange({ connected: true, mode: 'broadcast_channel' });
   }
 
-  // 2. BroadcastChannel
+  // 2. BroadcastChannel (cross-tab)
   let bc = null;
   if (typeof BroadcastChannel !== 'undefined') {
     try {
@@ -581,7 +660,22 @@ export function subscribeToUnifiedSync({ onNewBooking, onUpdateBooking, onStatus
       } catch (err) {}
     }
   };
-  window.addEventListener('storage', storageHandler);
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener('storage', storageHandler);
+  }
+
+  // 4. Same-tab CustomEvent listener (guarantees intra-window sync across modules)
+  const customEventHandler = (e) => {
+    const payload = e.detail;
+    if (payload?.type === 'INSERT_BOOKING') {
+      handleEvent('INSERT', payload.data);
+    } else if (payload?.type === 'UPDATE_BOOKING') {
+      handleEvent('UPDATE', payload.data);
+    }
+  };
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener('amc-sync-event', customEventHandler);
+  }
 
   return () => {
     if (supabaseChannel && typeof supabaseChannel.unsubscribe === 'function') {
@@ -590,7 +684,10 @@ export function subscribeToUnifiedSync({ onNewBooking, onUpdateBooking, onStatus
     if (bc && typeof bc.close === 'function') {
       bc.close();
     }
-    window.removeEventListener('storage', storageHandler);
+    if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
+      window.removeEventListener('storage', storageHandler);
+      window.removeEventListener('amc-sync-event', customEventHandler);
+    }
   };
 }
 

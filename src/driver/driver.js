@@ -469,17 +469,19 @@ function initStepActions() {
 // =====================================================================
 // REALTIME DATA SYNC & MISSION ENGINE
 // =====================================================================
-function syncStepWithStatus(status) {
-  const norm = (status || '').toLowerCase();
-  if (norm.includes('selesai') || norm.includes('arrived') || norm.includes('completed')) {
+function syncStepWithStatus(status, tripStatus = '') {
+  const norm = (status || '').toLowerCase().trim();
+  const tNorm = (tripStatus || '').toLowerCase().trim();
+
+  if (tNorm === 'completed' || norm.includes('selesai') || norm.includes('arrived') || norm.includes('completed')) {
     state.currentStep = 8;
-  } else if (norm.includes('hospital') || norm.includes('serahan')) {
+  } else if (norm.includes('tiba di hospital') || norm.includes('serahan')) {
     state.currentStep = 7;
-  } else if (norm.includes('transit') || norm.includes('ke hospital')) {
+  } else if (tNorm === 'en_route_destination' || norm.includes('transit') || norm.includes('menuju hospital') || norm.includes('ke hospital')) {
     state.currentStep = 6;
-  } else if (norm.includes('lokasi') || norm.includes('scene')) {
+  } else if (tNorm === 'arrived_pickup' || norm.includes('lokasi') || norm.includes('scene') || norm.includes('tiba di pengambilan')) {
     state.currentStep = 5;
-  } else if (norm.includes('menuju') || norm.includes('en route')) {
+  } else if (tNorm === 'en_route_pickup' || norm.includes('menuju') || norm.includes('en route')) {
     state.currentStep = 4;
   } else if (norm.includes('diterima') || norm.includes('accepted')) {
     state.currentStep = 3;
@@ -523,13 +525,14 @@ function applyBookingToDriverState(booking, autoSwitch = false) {
     patientPhone: booking.patient_phone || booking.patientPhone || '013-914 7606',
     pickupLocation: booking.origin_name || booking.originName || 'Kota Bharu, Kelantan',
     destLocation: booking.destination_name || booking.destinationName || 'HRPZ II',
-    ambulancePlate: booking.plate_number || booking.plateNumber || 'VPQ 7606',
-    driverName: booking.driver_name || booking.driverName || 'Abe Di',
+    ambulancePlate: booking.plate_number || booking.plateNumber || state.activeMission.ambulancePlate || 'VPQ 7606',
+    driverName: booking.driver_name || booking.driverName || state.activeMission.driverName || 'Abe Di',
     recordedDistance: booking.distance_km || booking.distanceKm || 27,
-    status: booking.status || 'Menunggu penerimaan'
+    status: booking.status || 'Menunggu penerimaan',
+    tripStatus: booking.trip_status || booking.tripStatus || ''
   };
 
-  syncStepWithStatus(state.activeMission.status);
+  syncStepWithStatus(state.activeMission.status, state.activeMission.tripStatus);
   updateMissionUI();
 
   if (autoSwitch) {
@@ -563,20 +566,35 @@ async function initDriverRealtimeSync() {
     applyBookingToDriverState(initial, false);
   }
 
-  // 2. Subscribe to unified sync
+  // 2. Subscribe to unified sync (Patient Portal <-> Admin Portal <-> Driver Portal)
   subscribeToUnifiedSync({
     onNewBooking: (newBooking) => {
-      console.info('[Driver Sync] Incoming mission detected:', newBooking);
-      playAlertSound();
-      applyBookingToDriverState(newBooking, true);
-      showDriverToast(`🚨 Tugasan Baharu: ${newBooking.invoice_number || newBooking.invoiceNumber}`);
+      const assignedPlate = (newBooking.plate_number || newBooking.plateNumber || '').toUpperCase().trim();
+      const isAssigned = newBooking.assignment_status === 'assigned' || Boolean(assignedPlate);
+      if (isAssigned) {
+        console.info('[Driver Sync] Assigned new mission detected:', newBooking);
+        playAlertSound();
+        applyBookingToDriverState(newBooking, true);
+        showDriverToast(`🚨 Tugasan Baharu: ${newBooking.invoice_number || newBooking.invoiceNumber}`);
+      } else {
+        showDriverToast(`🔔 Tempahan Baharu Masuk ke HQ: ${newBooking.invoice_number || newBooking.invoiceNumber}`);
+      }
     },
     onUpdateBooking: (updatedBooking) => {
       const inv = updatedBooking.invoice_number || updatedBooking.invoiceNumber;
-      if (inv === state.activeMission.code && updatedBooking.status) {
-        state.activeMission.status = updatedBooking.status;
-        syncStepWithStatus(updatedBooking.status);
-        renderActiveView();
+      const assignedPlate = (updatedBooking.plate_number || updatedBooking.plateNumber || '').toUpperCase().trim();
+      const myPlate = (state.activeMission.ambulancePlate || 'VPQ 7606').toUpperCase().trim();
+      const isAssignedToMe = (updatedBooking.assignment_status === 'assigned' || Boolean(assignedPlate)) &&
+        (!assignedPlate || !myPlate || assignedPlate === myPlate);
+
+      if (inv === state.activeMission.code) {
+        applyBookingToDriverState(updatedBooking, false);
+        showDriverToast(`🔄 Status Tugasan ${inv} Dikemas Kini: ${updatedBooking.status || updatedBooking.trip_status || 'Aktif'}`);
+      } else if (isAssignedToMe) {
+        // Newly assigned mission from Admin Portal!
+        playAlertSound();
+        applyBookingToDriverState(updatedBooking, true);
+        showDriverToast(`🚨 Tugasan Baharu Diagihkan HQ: ${inv} (${assignedPlate || myPlate})`);
       }
     },
     onStatusChange: (status) => {
