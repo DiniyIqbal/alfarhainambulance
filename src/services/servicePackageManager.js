@@ -119,13 +119,13 @@ const SEED_PACKAGES = [
     code: 'emergency_standard',
     name: 'Kecemasan Standard',
     example_cases: 'Kes kecemasan umum, kemalangan, serangan akut, trauma ringan/sederhana.',
-    base_price: 250.00,
-    base_price_cents: 25000,
+    base_price: 450.00,
+    base_price_cents: 45000,
     status: 'Active',
     display_order: 1,
     version: 1,
     equipmentCodes: ['stretcher', 'spinal_board', 'scoop_stretcher', 'vital_sign_monitor', 'immobilizer_set', 'limb_immobilizer', 'oxygen_system'],
-    staffRoleCodes: ['ca']
+    staffRoleCodes: ['ma_nurse']
   },
   {
     id: 'pkg-2',
@@ -231,6 +231,38 @@ export function initServiceManagementStore() {
     writeStore(STORAGE_KEYS.PACKAGES, pkgsToSave);
     writeStore(STORAGE_KEYS.PKG_EQUIPMENT, pkgEquipAssoc);
     writeStore(STORAGE_KEYS.PKG_STAFF_ROLES, pkgStaffAssoc);
+  } else if (typeof localStorage !== 'undefined' && !localStorage.getItem('amc_pkg_std_450_v1')) {
+    try {
+      const cachedPkgs = readStore(STORAGE_KEYS.PACKAGES, []);
+      const stdIdx = cachedPkgs.findIndex(p => p.code === 'emergency_standard' || p.id === 'pkg-1');
+      if (stdIdx !== -1 && Number(cachedPkgs[stdIdx].base_price) === 250) {
+        cachedPkgs[stdIdx] = {
+          ...cachedPkgs[stdIdx],
+          base_price: 450.00,
+          base_price_cents: 45000,
+          updated_at: new Date().toISOString()
+        };
+        writeStore(STORAGE_KEYS.PACKAGES, cachedPkgs);
+      }
+      const roleList = readStore(STORAGE_KEYS.STAFF_ROLES, SEED_STAFF_ROLES);
+      const caRole = roleList.find(r => r.code === 'ca');
+      const maRole = roleList.find(r => r.code === 'ma_nurse');
+      if (maRole && stdIdx !== -1) {
+        const stdId = cachedPkgs[stdIdx].id;
+        const staffAssocs = readStore(STORAGE_KEYS.PKG_STAFF_ROLES, []);
+        const filtered = staffAssocs.filter(a => !(a.package_id === stdId && caRole && a.role_id === caRole.id));
+        if (!filtered.some(a => a.package_id === stdId && a.role_id === maRole.id)) {
+          filtered.push({
+            id: `ps_${stdId}_${maRole.id}`,
+            package_id: stdId,
+            role_id: maRole.id,
+            display_order: 1
+          });
+        }
+        writeStore(STORAGE_KEYS.PKG_STAFF_ROLES, filtered);
+      }
+      localStorage.setItem('amc_pkg_std_450_v1', new Date().toISOString());
+    } catch (_) {}
   }
 }
 

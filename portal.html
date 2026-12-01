@@ -1279,8 +1279,14 @@
             </div>
             
             <div class="view-header-actions-right">
-              <button type="button" class="btn-primary-action" id="btnOpenManualBookingModal" style="background:var(--amc-red);color:#fff;border:none;border-radius:8px;padding:8px 16px;font-size:0.82rem;font-weight:800;display:inline-flex;align-items:center;gap:6px;cursor:pointer;box-shadow:0 2px 8px rgba(198,30,47,0.2);">
-                <span>➕</span> <span>Tempahan Manual</span>
+              <button type="button" class="btn-manual-booking-trigger" id="btnOpenManualBookingModal">
+                <span class="mb-trigger-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round">
+                    <line x1="12" y1="5" x2="12" y2="19"></line>
+                    <line x1="5" y1="12" x2="19" y2="12"></line>
+                  </svg>
+                </span>
+                <span>Tempahan Manual</span>
               </button>
               <div class="view-header-code">03 · Tempahan</div>
             </div>
@@ -2740,12 +2746,12 @@
               <p style="font-size: 0.8rem; color: #526966; margin-bottom: 14px;">Pilih kategori perkhidmatan ambulan mengikut jenis keperluan pesakit.</p>
 
               <div class="admin-category-grid" style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;" id="adminCategoryCardsContainer">
-                <div class="admin-cat-card active" data-cat-id="emergency_standard" data-base="250">
+                <div class="admin-cat-card active" data-cat-id="emergency_standard" data-base="450">
                   <div style="display: flex; justify-content: space-between; align-items: center;">
                     <strong style="font-size: 0.9rem; color: #C61E2F;">Kecemasan Standard</strong>
-                    <span class="kpi-tag-status green" style="font-weight: 800;">RM 250.00</span>
+                    <span class="kpi-tag-status green" style="font-weight: 800;">RM 450.00</span>
                   </div>
-                  <p style="font-size: 0.74rem; color: #64748B; margin-top: 4px;">Perjalanan kecemasan asas dengan stretcher, bantuan pernafasan &amp; krew EMT Al-Farhain.</p>
+                  <p style="font-size: 0.74rem; color: #64748B; margin-top: 4px;">Perjalanan kecemasan asas dengan stretcher, Medical Assistant / Nurse &amp; krew EMT Al-Farhain.</p>
                 </div>
 
                 <div class="admin-cat-card" data-cat-id="non_emergency" data-base="250">

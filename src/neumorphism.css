@@ -303,8 +303,13 @@ input::placeholder, textarea::placeholder { color: var(--text-dim); opacity: 1; 
 }
 
 /* ---------------------------------------------------------------------
-   BOTTOM DOCKS
+   BOTTOM DOCKS & STEP ACTION BAR
    --------------------------------------------------------------------- */
+.sticky-step-action-bar {
+  background: var(--nm-bg);
+  border-top: 1px solid var(--nm-line);
+  box-shadow: 0 -4px 12px rgba(176, 187, 198, 0.35);
+}
 .phone-bottom-dock, .driver-bottom-dock {
   background: var(--nm-bg);
   border-top: none;

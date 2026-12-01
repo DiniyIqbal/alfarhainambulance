@@ -358,112 +358,9 @@ const INITIAL_DRIVERS = [
   }
 ];
 
-const INITIAL_OFFERS = [
-  {
-    id: 'offer-demo-1001',
-    invoice_number: 'AMC-RKN-5001',
-    company_id: 'comp-medicare-kb',
-    company_name: 'MediCare Ambulance Services Sdn. Bhd.',
-    offer_status: 'Accepted',
-    trip_status: 'Verified Completed',
-    customer_invoice_cents: 50000, // RM 500.00
-    eligible_commission_base_cents: 50000, // RM 500.00
-    commission_rate_bps: 500, // 5%
-    commission_amount_cents: 2500, // RM 25.00
-    partner_share_cents: 47500, // RM 475.00
-    commissionable_breakdown: {
-      line_items_cents: { base_fare: 25000, extra_km: 5000, staff: 15000, equipment: 5000, extras: 0 },
-      commissionable_flags: { base_fare: true, extra_km: true, staff: true, equipment: true, extras: false }
-    },
-    origin_area: 'Pasir Mas, Kelantan',
-    destination_area: 'Hospital Raja Perempuan Zainab II (HRPZ II), Kota Bharu',
-    distance_km: 28.4,
-    trip_type: 'Kecemasan Standard + MA',
-    required_crew: 'Penolong Pegawai Perubatan (MA) + Pemandu BLS',
-    required_equipment: 'Stretcher Hidraulik, Tangki Oksigen Portabel',
-    scheduled_time: '2026-11-02T10:00:00Z',
-    patient_name: 'Haji Mahmud bin Salleh',
-    patient_phone: '019-912 3341',
-    patient_notes: 'Pesakit memerlukan sokongan oksigen 3L/min sepanjang perjalanan.',
-    assigned_vehicle_id: 'veh-medicare-01',
-    assigned_plate: 'DDU 8892',
-    assigned_driver_id: 'drv-medicare-01',
-    assigned_driver_name: 'Mohd Hafizuddin bin Razak',
-    assigned_driver_phone: '014-821 9033',
-    completion_notes: 'Pesakit selamat diserahkan ke Zon Kuning Kecemasan HRPZ II dalam keadaan stabil.',
-    completion_odometer_km: 29.0,
-    handover_receiver_name: 'SN Noraini (Zon Kuning HRPZ II)',
-    cash_collected_by_partner_cents: 0,
-    completion_submitted_at: '2026-11-02T11:25:00Z',
-    verified_by_hq_name: 'Abe Di (Pegawai Operasi HQ)',
-    verified_at: '2026-11-02T12:00:00Z',
-    offered_by_name: 'Abe Di (Pegawai Operasi HQ)',
-    offered_at: '2026-11-02T09:30:00Z',
-    expires_at: '2026-11-02T10:30:00Z',
-    responded_at: '2026-11-02T09:35:00Z'
-  },
-  {
-    id: 'offer-demo-1002',
-    invoice_number: 'AMC-RKN-5002',
-    company_id: 'comp-medicare-kb',
-    company_name: 'MediCare Ambulance Services Sdn. Bhd.',
-    offer_status: 'Offered',
-    trip_status: 'Unassigned',
-    customer_invoice_cents: 40000, // RM 400.00
-    eligible_commission_base_cents: 40000, // RM 400.00
-    commission_rate_bps: 500, // 5%
-    commission_amount_cents: 2000, // RM 20.00
-    partner_share_cents: 38000, // RM 380.00
-    commissionable_breakdown: {
-      line_items_cents: { base_fare: 25000, extra_km: 0, staff: 10000, equipment: 5000, extras: 0 },
-      commissionable_flags: { base_fare: true, extra_km: true, staff: true, equipment: true, extras: false }
-    },
-    origin_area: 'Tanah Merah, Kelantan',
-    destination_area: 'Hospital Universiti Sains Malaysia (HUSM), Kubang Kerian',
-    distance_km: 24.0,
-    trip_type: 'Bukan Kecemasan (Pindah Wad)',
-    required_crew: 'Pembantu Klinikal (CA) + Pemandu BLS',
-    required_equipment: 'Stretcher, Tangki Oksigen',
-    scheduled_time: new Date(Date.now() + 2 * 3600000).toISOString(),
-    patient_name: 'Puan Zainab binti Jusoh',
-    patient_phone: '013-980 1120',
-    patient_notes: 'Discaj wad untuk rawatan susulan pakar HUSM.',
-    assigned_vehicle_id: null,
-    assigned_plate: null,
-    assigned_driver_id: null,
-    assigned_driver_name: null,
-    assigned_driver_phone: null,
-    offered_by_name: 'Abe Di (Pegawai Operasi HQ)',
-    offered_at: new Date().toISOString(),
-    expires_at: new Date(Date.now() + 4 * 3600000).toISOString(),
-    responded_at: null
-  }
-];
+const INITIAL_OFFERS = [];
 
-const INITIAL_LEDGER = [
-  {
-    id: 'led-demo-1001',
-    offer_id: 'offer-demo-1001',
-    invoice_number: 'AMC-RKN-5001',
-    company_id: 'comp-medicare-kb',
-    company_name: 'MediCare Ambulance Services Sdn. Bhd.',
-    customer_invoice_cents: 50000, // RM 500.00
-    eligible_base_cents: 50000, // RM 500.00
-    commission_rate_bps: 500, // 5%
-    commission_amount_cents: 2500, // RM 25.00
-    partner_share_cents: 47500, // RM 475.00
-    gateway_fee_cents: 150, // RM 1.50 FPX fee borne by HQ
-    amount_collected_cents: 50000,
-    collection_channel: 'chip_online_hq',
-    customer_payment_verified: true,
-    payable_to_partner_cents: 47500, // HQ owes Partner RM 475.00
-    receivable_from_partner_cents: 0,
-    settlement_status: 'Unsettled',
-    settlement_batch_id: null,
-    verified_by_name: 'Abe Di (Pegawai Operasi HQ)',
-    verified_at: '2026-11-02T12:00:00Z'
-  }
-];
+const INITIAL_LEDGER = [];
 
 const INITIAL_INVITATIONS = [
   {
@@ -489,30 +386,7 @@ const INITIAL_INVITATIONS = [
   }
 ];
 
-const INITIAL_AUDIT = [
-  {
-    id: 'paud-01',
-    actor_name: 'Abe Di (Pegawai Operasi HQ)',
-    actor_role: 'hq_admin',
-    company_id: 'comp-medicare-kb',
-    company_name: 'MediCare Ambulance Services Sdn. Bhd.',
-    invoice_number: null,
-    action: 'LULUS_SYARIKAT_RAKAN',
-    reason: 'Dokumen SSM, permit KKM dan perlindungan insurans telah disahkan.',
-    created_at: '2026-10-15T09:00:00Z'
-  },
-  {
-    id: 'paud-02',
-    actor_name: 'Abe Di (Pegawai Operasi HQ)',
-    actor_role: 'hq_admin',
-    company_id: 'comp-medicare-kb',
-    company_name: 'MediCare Ambulance Services Sdn. Bhd.',
-    invoice_number: 'AMC-RKN-5001',
-    action: 'SAHKAN_SELESAI_DAN_REKOD_KOMISEN',
-    reason: 'Bukti serahan HRPZ II disahkan. Komisen 5% (RM25.00) & Bahagian Rakan (RM475.00) direkodkan.',
-    created_at: '2026-11-02T12:00:00Z'
-  }
-];
+const INITIAL_AUDIT = [];
 
 /* =========================================================================
    4. STATE ACCESSORS & AUDIT HELPER

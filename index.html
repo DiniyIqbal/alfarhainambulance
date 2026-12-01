@@ -131,10 +131,10 @@
           </div>
 
           <div class="auth-role-toggle">
-            <button type="button" class="auth-role-btn active" data-action="go-user">
+            <button type="button" class="auth-role-btn active" data-action="go-user-register">
               <span>Pengguna</span>
             </button>
-            <button type="button" class="auth-role-btn" data-action="go-driver">
+            <button type="button" class="auth-role-btn" data-action="go-driver-register">
               <span>Pemandu</span>
             </button>
           </div>
@@ -269,7 +269,7 @@
             </button>
 
             <div class="auth-switch-link">
-              Ada kod jemputan HQ? <button type="button" class="auth-link-bold" id="btnToDriverActivate">Aktifkan akaun</button>
+              Belum mempunyai akaun? <button type="button" class="auth-link-bold" id="btnToDriverActivate">Daftar sekarang</button>
             </div>
 
             <div class="auth-help-footer">
@@ -319,15 +319,15 @@
 
         <div class="auth-card-sheet">
           <div class="auth-header-texts">
-            <h1 class="auth-main-title">Aktifkan akaun pemandu</h1>
-            <p class="auth-sub-title">Gunakan kod jemputan yang diberikan oleh HQ</p>
+            <h1 class="auth-main-title">Daftar akaun pemandu</h1>
+            <p class="auth-sub-title">Cipta akaun baharu atau guna kod jemputan HQ</p>
           </div>
 
           <div class="auth-role-toggle">
-            <button type="button" class="auth-role-btn" data-action="go-user">
+            <button type="button" class="auth-role-btn" data-action="go-user-register">
               <span>Pengguna</span>
             </button>
-            <button type="button" class="auth-role-btn active" data-action="go-driver">
+            <button type="button" class="auth-role-btn active" data-action="go-driver-register">
               <span>Pemandu</span>
             </button>
           </div>
@@ -336,7 +336,7 @@
           <div class="auth-stepper-row" id="driverActStepper">
             <div class="auth-step-pill active" id="pillStep1">
               <span class="auth-step-num">1</span>
-              <span>Jemputan</span>
+              <span>Akaun</span>
             </div>
             <div class="auth-step-line" id="lineStep1"></div>
             <div class="auth-step-pill" id="pillStep2">
@@ -346,28 +346,19 @@
             <div class="auth-step-line" id="lineStep2"></div>
             <div class="auth-step-pill" id="pillStep3">
               <span class="auth-step-num">3</span>
-              <span>Kelulusan</span>
+              <span>Selesai</span>
             </div>
           </div>
 
-          <!-- STEP 1: VERIFY INVITATION -->
+          <!-- STEP 1: ACCOUNT & OPTIONAL INVITATION -->
           <form id="formDriverActivate" class="auth-form-fields">
             <div id="driverActStep1">
-              <div class="auth-field-group">
-                <label class="auth-field-label">
-                  <span>🎟️</span> <span>Kod jemputan</span>
-                </label>
-                <div class="auth-input-wrap">
-                  <input type="text" id="driverActCode" placeholder="Masukkan kod jemputan (cth: AMC-XXXXXX)" required>
-                </div>
-              </div>
-
               <div class="auth-field-group">
                 <label class="auth-field-label">
                   <span>✉️</span> <span>Emel kerja</span>
                 </label>
                 <div class="auth-input-wrap">
-                  <input type="email" id="driverActEmail" placeholder="Emel yang didaftarkan HQ" required>
+                  <input type="email" id="driverActEmail" placeholder="nama.pemandu@contoh.com" required>
                 </div>
               </div>
 
@@ -381,18 +372,41 @@
                 </div>
               </div>
 
+              <div class="auth-field-group">
+                <label class="auth-field-label">
+                  <span>🏢</span> <span>Cawangan bertugas</span>
+                </label>
+                <div class="auth-input-wrap">
+                  <select id="driverActBranch" style="width:100%;height:44px;border:none;background:transparent;padding:0 12px;font-size:0.88rem;font-weight:600;color:#0F172A;outline:none;">
+                    <option value="kok_lanas">HQ Kok Lanas (Kelantan)</option>
+                    <option value="raub">Cawangan Raub (Pahang)</option>
+                    <option value="jeli">Cawangan Jeli (Kelantan)</option>
+                    <option value="machang">Cawangan Machang (Kelantan)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="auth-field-group">
+                <label class="auth-field-label">
+                  <span>🎟️</span> <span>Kod jemputan HQ (Pilihan)</span>
+                </label>
+                <div class="auth-input-wrap">
+                  <input type="text" id="driverActCode" placeholder="Kosongkan jika tiada (cth: AMC-XXXXXX)">
+                </div>
+              </div>
+
               <div class="auth-notice-card">
                 <div class="auth-notice-badge">🛡️</div>
                 <div class="auth-notice-body">
-                  <strong>Akaun pemandu disahkan oleh HQ.</strong>
-                  <span>Cawangan dan ambulans ditetapkan selepas pengesahan kelayakan.</span>
+                  <strong>Pendaftaran Pemandu Al-Farhain AMC</strong>
+                  <span>Anda boleh mendaftar terus atau memasukkan kod jemputan HQ jika ada.</span>
                 </div>
               </div>
 
               <div class="auth-status-alert" id="driverActAlert" style="display:none;"></div>
 
               <button type="submit" class="auth-btn-primary" id="btnDriverActivate">
-                <span>Sahkan jemputan</span> <span>➔</span>
+                <span>Teruskan pendaftaran</span> <span>➔</span>
               </button>
             </div>
 
@@ -401,8 +415,8 @@
               <div class="auth-notice-card" style="background:#f0fdf4;border-color:#bbf7d0;">
                 <div class="auth-notice-badge">✔️</div>
                 <div class="auth-notice-body">
-                  <strong style="color:#166534;">Kod jemputan sah!</strong>
-                  <span id="actVerifiedHint" style="color:#15803d;">Sila lengkapkan maklumat peribadi dan kata laluan anda.</span>
+                  <strong style="color:#166534;">Langkah 2: Lengkapkan Profil</strong>
+                  <span id="actVerifiedHint" style="color:#15803d;">Sila lengkapkan maklumat peribadi dan cipta kata laluan anda.</span>
                 </div>
               </div>
 
@@ -429,7 +443,7 @@
                   <span>🔒</span> <span>Cipta kata laluan baharu</span>
                 </label>
                 <div class="auth-input-wrap">
-                  <input type="password" id="driverActPassword" placeholder="Minimum 8 aksara" required minlength="8">
+                  <input type="password" id="driverActPassword" placeholder="Minimum 6 aksara" required minlength="6">
                   <button type="button" class="auth-input-action-btn" data-toggle="driverActPassword" aria-label="Lihat kata laluan">
                     <svg viewBox="0 0 24 24" width="18" height="18"><path d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z"/></svg>
                   </button>
@@ -441,18 +455,18 @@
                   <span>🔒</span> <span>Sahkan kata laluan</span>
                 </label>
                 <div class="auth-input-wrap">
-                  <input type="password" id="driverActConfirmPassword" placeholder="Masukkan semula kata laluan" required minlength="8">
+                  <input type="password" id="driverActConfirmPassword" placeholder="Masukkan semula kata laluan" required minlength="6">
                 </div>
               </div>
 
               <div class="auth-status-alert" id="driverActStep2Alert" style="display:none;"></div>
 
               <button type="button" class="auth-btn-primary" id="btnSubmitDriverProfile">
-                <span>Hantar permohonan ke HQ</span> <span>➔</span>
+                <span>Daftar Akaun Pemandu</span> <span>➔</span>
               </button>
 
               <button type="button" class="auth-link-bold" id="btnBackToStep1" style="display:block;margin:12px auto 0;background:none;border:none;cursor:pointer;">
-                ← Kembali ke semakan kod
+                ← Kembali ke langkah 1
               </button>
             </div>
 
@@ -776,6 +790,43 @@
                         </div>
                       </button>
                     </div>
+
+                    <!-- Slide-down Chronic & Specific Disease Panel (Revealed on Mobility Selection) -->
+                    <div class="mobility-condition-drawer" id="mobilityConditionSlidePanel" aria-hidden="true">
+                      <div class="mobility-cond-header" id="mobilityConditionHeader">
+                        <div class="mobility-cond-title-wrap">
+                          <span class="mobility-cond-title" id="mobilityConditionTitle">🩺 Maklumat Kesihatan &amp; Penyakit Kronik</span>
+                          <span class="mobility-cond-sub" id="mobilityConditionSubtitle">Pilih penyakit kronik biasa atau nyatakan keadaan khusus pesakit.</span>
+                        </div>
+                        <span class="mobility-cond-badge" id="mobilityConditionReqBadge">Pilihan</span>
+                      </div>
+
+                      <div class="mobility-cond-section">
+                        <label class="field-micro-label">PENYAKIT KRONIK BIASA (PILIH YANG BERKAITAN)</label>
+                        <div class="chronic-chips-grid" id="chronicDiseaseChipsContainer">
+                          <button type="button" class="chronic-chip-btn" data-disease="Kencing Manis (Diabetes)">Kencing Manis (Diabetes)</button>
+                          <button type="button" class="chronic-chip-btn" data-disease="Darah Tinggi (Hipertensi)">Darah Tinggi (Hipertensi)</button>
+                          <button type="button" class="chronic-chip-btn" data-disease="Penyakit Jantung">Penyakit Jantung</button>
+                          <button type="button" class="chronic-chip-btn" data-disease="Strok / Lumpuh">Strok / Lumpuh</button>
+                          <button type="button" class="chronic-chip-btn" data-disease="Buah Pinggang / Dialisis">Buah Pinggang / Dialisis</button>
+                          <button type="button" class="chronic-chip-btn" data-disease="Asma / Masalah Pernafasan (COPD)">Asma / Pernafasan</button>
+                          <button type="button" class="chronic-chip-btn" data-disease="Kanser / Paliatif">Kanser / Paliatif</button>
+                          <button type="button" class="chronic-chip-btn" data-disease="Patah Tulang / Kecederaan">Patah Tulang / Kecederaan</button>
+                          <button type="button" class="chronic-chip-btn" data-disease="Pasca Pembedahan (Post-Op)">Pasca Pembedahan</button>
+                          <button type="button" class="chronic-chip-btn is-none-chip" data-disease="Tiada Penyakit Kronik" data-exclusive="true">✓ Tiada Penyakit Kronik</button>
+                        </div>
+                      </div>
+
+                      <div class="mobility-cond-section">
+                        <label class="field-micro-label" for="specificDiseaseInput">NYATAKAN PENYAKIT / KEADAAN KHUSUS PESAKIT</label>
+                        <textarea id="specificDiseaseInput" class="mobility-specific-input" rows="2" maxlength="300" placeholder="Cth: Pesakit strok terlantar, perlu sokongan oksigen 3L/min atau pemindahan katil ke katil..."></textarea>
+                      </div>
+
+                      <div class="mobility-cond-note">
+                        <span>📋</span>
+                        <span>Maklumat mobiliti &amp; penyakit ini akan dipaparkan secara telus pada Invois &amp; kepada krew ambulans.</span>
+                      </div>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -1015,6 +1066,10 @@
                 <div>
                   <span class="sum-micro-lbl">UMUR &amp; JANTINA</span>
                   <span class="sum-bold-val" id="invSummaryPatientAgeGender">—</span>
+                </div>
+                <div style="grid-column: 1 / -1; padding-top: 8px; border-top: 1px dashed var(--border-light);">
+                  <span class="sum-micro-lbl">PENYAKIT KRONIK &amp; KEADAAN KHUSUS</span>
+                  <span class="sum-bold-val" id="invSummaryPatientCondition" style="font-size: 0.78rem; font-weight: 700; color: #334155;">Belum dinyatakan</span>
                 </div>
               </div>
             </div>
@@ -1399,7 +1454,7 @@
       <div class="sticky-step-action-bar" id="stickyStepActionBar" style="display: none;">
         <div class="sticky-fare-block">
           <span class="sticky-fare-label" id="stickyFareLabel">Kadar asas</span>
-          <span class="sticky-fare-price" id="stickyFareAmount">RM250.00</span>
+          <span class="sticky-fare-price" id="stickyFareAmount">RM450.00</span>
           <span class="sticky-fare-sub" id="stickyFareDetailLink" style="display: none;">Lihat butiran ▾</span>
         </div>
         <div class="sticky-buttons-group">
@@ -1472,6 +1527,18 @@
           <div><span class="rcpt-k">No. Invois</span><span class="rcpt-v rcpt-mono" id="invNumber">-</span></div>
           <div><span class="rcpt-k">Tarikh</span><span class="rcpt-v" id="invDate">-</span></div>
           <div><span class="rcpt-k">Pesakit</span><span class="rcpt-v" id="invPatientName">-</span></div>
+        </div>
+
+        <div class="rcpt-clinical" id="invClinicalSection">
+          <div class="rcpt-clinical-title">Maklumat Mobiliti &amp; Kesihatan Pesakit</div>
+          <div class="rcpt-clinical-grid">
+            <div><span class="rcpt-k">Mobiliti</span><span class="rcpt-v" id="invPatientMobility">—</span></div>
+            <div><span class="rcpt-k">Penyakit Kronik</span><span class="rcpt-v" id="invChronicDiseases">—</span></div>
+            <div id="invSpecificDiseaseRow" style="grid-column: 1 / -1; display: none;">
+              <span class="rcpt-k">Penyakit / Keadaan Khusus</span>
+              <span class="rcpt-v" id="invSpecificDisease">—</span>
+            </div>
+          </div>
         </div>
 
         <div class="rcpt-route">

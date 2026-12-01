@@ -51,9 +51,9 @@ async function runTests() {
 
     const std = packages.find(p => p.code === 'emergency_standard');
     assert.ok(std, 'Kecemasan Standard must exist');
-    assert.strictEqual(std.baseFare, 250, 'Standard base fare must be RM250');
+    assert.strictEqual(std.baseFare, 450, 'Standard base fare must be RM450');
     assert.strictEqual(std.includedEquipment.length, 7, 'Standard must have 7 equipment');
-    assert.deepStrictEqual(std.includedStaff, ['Clinic Assistant (CA)'], 'Standard staff must be CA');
+    assert.deepStrictEqual(std.includedStaff, ['Medical Assistant (MA) / Nurse'], 'Standard staff must be Medical Assistant (MA) / Nurse');
 
     const nonEmerg = packages.find(p => p.code === 'non_emergency');
     assert.ok(nonEmerg, 'Bukan Kecemasan must exist');
@@ -124,11 +124,11 @@ async function runTests() {
       deleteServiceEquipment(stretcher.id);
     }, /memadam/i, 'Must block deleting equipment used in packages');
 
-    const caRole = getServiceStaffRolesList().find(r => r.name === 'Clinic Assistant (CA)');
-    assert.ok(caRole, 'CA role must exist');
+    const maRole = getServiceStaffRolesList().find(r => r.name === 'Medical Assistant (MA) / Nurse');
+    assert.ok(maRole, 'MA / Nurse role must exist');
 
     assert.throws(() => {
-      deleteServiceStaffRole(caRole.id);
+      deleteServiceStaffRole(maRole.id);
     }, /memadam/i, 'Must block deleting role used in packages');
   });
 
@@ -140,7 +140,7 @@ async function runTests() {
     assert.strictEqual(duplicated.status, 'Draft', 'Duplicated package must be in Draft status');
     assert.ok(duplicated.code.includes('copy'), 'Code must be unique with copy prefix');
     assert.strictEqual(duplicated.name, 'Kecemasan Standard (Salinan)', 'Name must append (Salinan)');
-    assert.strictEqual(duplicated.baseFare, 250, 'Base fare must match original');
+    assert.strictEqual(duplicated.baseFare, 450, 'Base fare must match original');
     assert.strictEqual(duplicated.equipmentIds.length, std.equipmentIds.length, 'Inclusions must be cloned');
 
     // Drafts do not appear in published customer packages
@@ -182,15 +182,15 @@ async function runTests() {
     assert.strictEqual(quote25.extraDistanceFee, 0);
     assert.strictEqual(quote25.grandTotal, 250.00);
 
-    // 26.3 km (1.3 km excess @ RM3.00/km) -> RM253.90
+    // 26.3 km (1.3 km excess @ RM3.00/km) -> RM453.90
     const quote26_3 = validateAndQuotePackageBooking({
       packageCode: 'emergency_standard',
       distanceKm: 26.3
     });
-    assert.strictEqual(quote26_3.baseFare, 250);
+    assert.strictEqual(quote26_3.baseFare, 450);
     assert.strictEqual(quote26_3.extraKm, 1.3);
     assert.strictEqual(quote26_3.extraDistanceFee, 3.90);
-    assert.strictEqual(quote26_3.grandTotal, 253.90);
+    assert.strictEqual(quote26_3.grandTotal, 453.90);
 
     // Bundled inclusions are RM0.00, verified in quote snapshot
     assert.strictEqual(quote26_3.staffFee, 0);

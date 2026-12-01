@@ -15,6 +15,43 @@ const META_ENV = (typeof import.meta !== 'undefined' && import.meta.env) ? impor
  */
 export const DEMO_MODE = Boolean(META_ENV.DEV) || META_ENV.VITE_ENABLE_DEMO === 'true';
 
+const OPERATIONAL_CACHE_KEYS = [
+  'amc_all_bookings',
+  'amc_local_bookings',
+  'amc_active_invoice',
+  'amc_notifications',
+  'amc_last_sync_event',
+  'amc_partner_trip_offers_v1',
+  'amc_partner_commission_ledger_v1',
+  'amc_partner_settlement_batches_v1',
+  'amc_partner_financial_adjustments_v1',
+  'amc_partner_audit_logs_v1'
+];
+
+/**
+ * Clears all local booking, trip, notification, and partner trip caches
+ * while preserving user accounts, passwords, avatars, auth sessions, and settings.
+ */
+export function clearOperationalLocalCaches() {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    OPERATIONAL_CACHE_KEYS.forEach((key) => localStorage.removeItem(key));
+  } catch (e) {
+    console.warn('Notice clearing operational caches:', e);
+  }
+}
+
+// One-time clean slate wipe for manual testing (runs once per browser, preserves all user accounts)
+const CLEAN_SLATE_MARKER = 'amc_clean_slate_2026_11_30';
+if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
+  try {
+    if (!localStorage.getItem(CLEAN_SLATE_MARKER)) {
+      clearOperationalLocalCaches();
+      localStorage.setItem(CLEAN_SLATE_MARKER, new Date().toISOString());
+    }
+  } catch (_) {}
+}
+
 export function getStoredSupabaseConfig() {
   const procEnv = (typeof process !== 'undefined' && process.env) ? process.env : {};
 
@@ -726,40 +763,113 @@ export function subscribeToRealtimeBookings(onNewBooking, onUpdateBooking) {
    Authentication Services (Supabase Auth & Session Management)
    ========================================================================= */
 
-export async function signUpUser(email, password, metadata = {}) {
-  const supabase = getSupabaseClient();
-  if (!supabase) {
-    const mockUser = {
-      id: 'local_' + Date.now(),
-      email: email.trim(),
-      user_metadata: metadata
+const REGISTERED_USERS_KEY = 'amc_registered_users';
+
+function saveLocalRegisteredAccount(email, password, userObj) {
+  if (typeof localStorage === 'undefined' || !email) return;
+  try {
+    const cleanEmail = email.trim().toLowerCase();
+    const raw = localStorage.getItem(REGISTERED_USERS_KEY);
+    const map = raw ? JSON.parse(raw) : {};
+    map[cleanEmail] = {
+      email: cleanEmail,
+      password,
+      user: userObj,
+      updated_at: new Date().toISOString()
     };
-    saveStoredUserProfile(mockUser);
-    return { success: true, user: mockUser, isLocal: true };
+    localStorage.setItem(REGISTERED_USERS_KEY, JSON.stringify(map));
+  } catch (e) {
+    console.warn('Notice saving local registered account:', e);
+  }
+}
+
+function findLocalRegisteredAccount(email, password = null) {
+  if (typeof localStorage === 'undefined' || !email) return null;
+  try {
+    const cleanEmail = email.trim().toLowerCase();
+    const raw = localStorage.getItem(REGISTERED_USERS_KEY);
+    if (!raw) return null;
+    const map = JSON.parse(raw);
+    const entry = map[cleanEmail];
+    if (!entry) return null;
+    if (password !== null && entry.password !== password) return null;
+    return entry.user;
+  } catch (_) {
+    return null;
+  }
+}
+
+export async function signUpUser(email, password, metadata = {}) {
+  const cleanEmail = (email || '').trim().toLowerCase();
+  if (!cleanEmail || !password) {
+    return { success: false, error: 'Sila lengkapkan e-mel dan kata laluan.' };
   }
 
-  // Roles are granted by HQ (staff_roles / driver invitations), never chosen
-  // at sign-up. Strip any role hints so nothing downstream is tempted to trust them.
-  const { role, role_label, account_status, ...safeMetadata } = metadata || {};
+  // Allow 'patient', 'driver', or 'partner_driver' at signup; never allow self-assigning 'hq_admin'
+  const requestedRole = metadata?.role;
+  const safeRole = ['driver', 'partner_driver'].includes(requestedRole) ? requestedRole : 'patient';
+  const safeMeta = {
+    ...metadata,
+    role: safeRole,
+    role_label: metadata?.role_label || (safeRole === 'driver' ? 'Pemandu EMT Bertugas' : 'Pengguna Awam / Waris Pesakit'),
+    account_status: metadata?.account_status || 'Aktif'
+  };
+
+  const localUser = {
+    id: 'user_' + Date.now(),
+    email: cleanEmail,
+    user_metadata: safeMeta,
+    app_access: {
+      role: safeRole,
+      app_role: safeRole.includes('driver') ? 'driver' : 'patient',
+      full_name: safeMeta.full_name || safeMeta.name || cleanEmail.split('@')[0],
+      branch_id: safeMeta.branch || 'kok_lanas',
+      ambulance_plate: safeMeta.ambulance_plate || '',
+      account_status: safeMeta.account_status
+    }
+  };
+
+  // Persist locally so immediate login always works (even if Supabase requires email confirmation or is offline)
+  saveLocalRegisteredAccount(cleanEmail, password, localUser);
+  saveStoredUserProfile(localUser);
+
+  const supabase = getSupabaseClient();
+  if (!supabase) {
+    return { success: true, user: localUser, isLocal: true };
+  }
 
   try {
     const { data, error } = await supabase.auth.signUp({
-      email: email.trim(),
+      email: cleanEmail,
       password,
       options: {
-        data: safeMetadata
+        data: safeMeta
       }
     });
 
     if (error) {
+      // If user already exists in Supabase Auth or rate-limited, still allow local registration fallback in dev/demo
+      if (DEMO_MODE) {
+        return { success: true, user: localUser, isLocal: true };
+      }
       return { success: false, error: error.message };
     }
 
-    if (data?.user) {
-      saveStoredUserProfile(data.user);
-    }
-    return { success: true, data };
+    const finalUser = data?.user
+      ? {
+          ...data.user,
+          user_metadata: { ...safeMeta, ...(data.user.user_metadata || {}) },
+          app_access: localUser.app_access
+        }
+      : localUser;
+
+    saveLocalRegisteredAccount(cleanEmail, password, finalUser);
+    saveStoredUserProfile(finalUser);
+    return { success: true, user: finalUser, data };
   } catch (err) {
+    if (DEMO_MODE) {
+      return { success: true, user: localUser, isLocal: true };
+    }
     return { success: false, error: err.message };
   }
 }
@@ -889,6 +999,12 @@ export async function signInUser(email, password) {
 
   const supabase = getSupabaseClient();
   if (!supabase) {
+    // Check locally registered accounts first (validates email + password)
+    const regUser = findLocalRegisteredAccount(cleanEmail, password);
+    if (regUser) {
+      saveStoredUserProfile(regUser);
+      return { success: true, user: regUser, isLocal: true };
+    }
     if (!DEMO_MODE) {
       return { success: false, error: 'Perkhidmatan log masuk tidak tersedia. Sila cuba sebentar lagi.' };
     }
@@ -911,6 +1027,12 @@ export async function signInUser(email, password) {
     });
 
     if (error) {
+      // Fallback to locally registered account on this device (e.g., before email confirmation link is clicked)
+      const regUser = findLocalRegisteredAccount(cleanEmail, password);
+      if (regUser) {
+        saveStoredUserProfile(regUser);
+        return { success: true, user: regUser, isLocal: true };
+      }
       return { success: false, error: error.message };
     }
 
@@ -920,6 +1042,11 @@ export async function signInUser(email, password) {
     }
     return { success: true, user, session: data.session };
   } catch (err) {
+    const regUser = findLocalRegisteredAccount(cleanEmail, password);
+    if (regUser) {
+      saveStoredUserProfile(regUser);
+      return { success: true, user: regUser, isLocal: true };
+    }
     return { success: false, error: err.message };
   }
 }
@@ -1005,7 +1132,24 @@ export async function fetchMyAccess() {
 async function attachAccess(user) {
   if (!user) return user;
   const access = await fetchMyAccess();
-  return { ...user, app_access: access || { role: 'patient', app_role: 'patient' } };
+  const metaRole = user.user_metadata?.role;
+  const localReg = findLocalRegisteredAccount(user.email);
+  const effectiveRole = (access && access.role && access.role !== 'patient')
+    ? access.role
+    : (['driver', 'partner_driver'].includes(metaRole)
+        ? metaRole
+        : (localReg?.app_access?.role || access?.role || 'patient'));
+
+  return {
+    ...user,
+    user_metadata: { ...(localReg?.user_metadata || {}), ...(user.user_metadata || {}) },
+    app_access: {
+      ...(localReg?.app_access || {}),
+      ...(access || {}),
+      role: effectiveRole,
+      app_role: effectiveRole.includes('driver') ? 'driver' : (access?.app_role || 'patient')
+    }
+  };
 }
 
 export async function getCurrentAuthUser() {
@@ -1061,7 +1205,12 @@ export function resolveUserRole(email = '', userMetadata = {}, access = null) {
     if (['hq_admin', 'branch_manager', 'dispatcher', 'hq_finance'].includes(access.role)) return 'hq';
     if (access.role === 'partner_admin' || access.role === 'partner_driver') return access.role;
     if (access.role === 'driver') return 'driver';
+    if (['driver', 'partner_driver'].includes(userMetadata?.role)) return userMetadata.role;
     return 'patient';
+  }
+
+  if (['driver', 'partner_driver'].includes(userMetadata?.role)) {
+    return userMetadata.role;
   }
 
   if (!DEMO_MODE && isSupabaseConfigured()) {

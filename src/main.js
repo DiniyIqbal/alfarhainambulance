@@ -162,7 +162,7 @@ const state = {
   scheduledDateTime: null,
   step1Mode: 'lokasi', // 'lokasi' | 'peta'
 
-  selectedPackage: SERVICE_PACKAGES[0], // Kecemasan standard (RM250)
+  selectedPackage: SERVICE_PACKAGES[0], // Kecemasan standard (RM450)
   selectedTripType: SERVICE_PACKAGES[0],
   selectedAssistance: null,
   equipmentQuantities: {},
@@ -172,12 +172,14 @@ const state = {
   standbyDurationHours: 4,
   standbyEventName: '',
 
-  // Patient Information (Name, Age, Gender, Mobility)
+  // Patient Information (Name, Age, Gender, Mobility, Chronic & Specific Disease)
   patientInfo: {
     name: '',
     age: '',
     gender: '',
     mobility: '', // 'Walking' | 'Wheelchair' | 'Stretcher' (chosen by the user)
+    chronicDiseases: [],
+    specificDisease: '',
     phone: ''
   },
 
@@ -819,6 +821,49 @@ function initPatientAndBookingSection() {
     });
   }
 
+  const condSlidePanel = document.getElementById('mobilityConditionSlidePanel');
+  const condTitle = document.getElementById('mobilityConditionTitle');
+  const condSubtitle = document.getElementById('mobilityConditionSubtitle');
+  const condReqBadge = document.getElementById('mobilityConditionReqBadge');
+  const chronicChips = document.querySelectorAll('.chronic-chip-btn');
+  const specificDiseaseField = document.getElementById('specificDiseaseInput');
+
+  const MOBILITY_PROMPTS = {
+    Stretcher: {
+      title: '🛏️ Keadaan Kesihatan Pesakit Usungan (Stretcher)',
+      sub: 'Sila pilih penyakit kronik dan nyatakan keadaan khusus supaya ambulans & alatan sesuai disediakan.',
+      badge: 'Wajib untuk Stretcher',
+      placeholder: 'Cth: Pesakit strok terlantar, perlu sokongan oksigen 3L/min atau pemindahan katil ke katil...',
+      priority: true
+    },
+    Wheelchair: {
+      title: '🧑‍🦽 Keadaan Kesihatan Pesakit Kerusi Roda (Wheelchair)',
+      sub: 'Sila pilih penyakit kronik biasa dan nyatakan keperluan khusus (cth: dialisis / pasca bedah).',
+      badge: 'Penting untuk Wheelchair',
+      placeholder: 'Cth: Pesakit dialisis berkerusi roda, lemah sebelah badan, perlu bantuan naik tangga...',
+      priority: true
+    },
+    Walking: {
+      title: '🚶 Maklumat Penyakit Kronik & Keadaan Khusus',
+      sub: 'Pilih penyakit kronik biasa (jika ada) atau nyatakan keperluan khusus pesakit.',
+      badge: 'Pilihan',
+      placeholder: 'Cth: Pesakit boleh berjalan dengan pengawasan, hadir temu janji susulan klinik...',
+      priority: false
+    }
+  };
+
+  function openMobilityConditionDrawer(mobilityVal) {
+    if (!condSlidePanel) return;
+    const cfg = MOBILITY_PROMPTS[mobilityVal] || MOBILITY_PROMPTS.Walking;
+    condSlidePanel.classList.add('is-open');
+    condSlidePanel.classList.toggle('is-priority', Boolean(cfg.priority));
+    condSlidePanel.setAttribute('aria-hidden', 'false');
+    if (condTitle) condTitle.textContent = cfg.title;
+    if (condSubtitle) condSubtitle.textContent = cfg.sub;
+    if (condReqBadge) condReqBadge.textContent = cfg.badge;
+    if (specificDiseaseField) specificDiseaseField.placeholder = cfg.placeholder;
+  }
+
   // Mobility Pills
   mobilityPills.forEach(pill => {
     pill.addEventListener('click', () => {
@@ -827,9 +872,44 @@ function initPatientAndBookingSection() {
       pill.classList.add('active');
       const mobilityVal = pill.dataset.mobility;
       state.patientInfo.mobility = mobilityVal;
+      openMobilityConditionDrawer(mobilityVal);
       updatePatientSummaryBadges();
     });
   });
+
+  // Chronic Disease Chips (multi-select with exclusive 'Tiada Penyakit Kronik')
+  chronicChips.forEach(chip => {
+    chip.addEventListener('click', () => {
+      playClickSound();
+      const disease = chip.dataset.disease;
+      const isExclusive = chip.dataset.exclusive === 'true';
+      let current = [...(state.patientInfo.chronicDiseases || [])];
+
+      if (isExclusive) {
+        current = current.includes(disease) ? [] : [disease];
+      } else {
+        current = current.filter(d => d !== 'Tiada Penyakit Kronik');
+        if (current.includes(disease)) {
+          current = current.filter(d => d !== disease);
+        } else {
+          current.push(disease);
+        }
+      }
+
+      state.patientInfo.chronicDiseases = current;
+      chronicChips.forEach(btn => {
+        btn.classList.toggle('active', current.includes(btn.dataset.disease));
+      });
+      updatePatientSummaryBadges();
+    });
+  });
+
+  if (specificDiseaseField) {
+    specificDiseaseField.addEventListener('input', (e) => {
+      state.patientInfo.specificDisease = e.target.value.trim();
+      updatePatientSummaryBadges();
+    });
+  }
 
   function updatePatientSummaryBadges() {
     const invPatientName = document.getElementById('invSummaryPatientName');
@@ -844,6 +924,12 @@ function initPatientAndBookingSection() {
       invMobilityBadge.textContent = state.patientInfo.mobility
         ? `${mobIcons[state.patientInfo.mobility] || ''} MOBILITI: ${state.patientInfo.mobility.toUpperCase()}`
         : 'MOBILITI: BELUM DIPILIH';
+    }
+
+    const invConditionEl = document.getElementById('invSummaryPatientCondition');
+    if (invConditionEl) {
+      const { summaryLine } = formatPatientClinicalSummary(state.patientInfo);
+      invConditionEl.textContent = summaryLine || 'Belum dinyatakan';
     }
 
     const invBookingTypeBadge = document.getElementById('invSummaryBookingTypeBadge');
@@ -1110,6 +1196,87 @@ function populateCostItems(baseFare, extraKm, extraKmRate, extraDistanceFee, sta
   container.innerHTML = html;
 }
 
+/* ---- Patient clinical condition helpers (shared by summary, invoice, receipt & payload) ---- */
+function formatMobilityLabel(mobility) {
+  const map = {
+    Walking: 'Walking (Boleh jalan)',
+    Wheelchair: 'Wheelchair (Kerusi roda)',
+    Stretcher: 'Stretcher (Usungan baring)'
+  };
+  return map[mobility] || mobility || '—';
+}
+
+function formatPatientClinicalSummary({ mobility = '', chronicDiseases = [], specificDisease = '' } = {}) {
+  const chronicList = Array.isArray(chronicDiseases)
+    ? chronicDiseases.filter(Boolean)
+    : (chronicDiseases ? [String(chronicDiseases)] : []);
+  const chronicText = chronicList.length > 0 ? chronicList.join(', ') : 'Tiada / Tidak dinyatakan';
+  const specificText = String(specificDisease || '').trim();
+  const mobilityText = formatMobilityLabel(mobility);
+
+  const parts = [];
+  if (chronicList.length > 0) parts.push(chronicList.join(', '));
+  if (specificText) parts.push(`Khusus: ${specificText}`);
+  const summaryLine = parts.join(' • ');
+
+  const noteParts = [];
+  if (mobility) noteParts.push(`Mobiliti: ${mobilityText}`);
+  if (chronicList.length > 0) noteParts.push(`Penyakit Kronik: ${chronicList.join(', ')}`);
+  if (specificText) noteParts.push(`Penyakit / Keadaan Khusus: ${specificText}`);
+
+  return {
+    mobilityText,
+    chronicText,
+    specificText,
+    summaryLine,
+    combinedNotes: noteParts.join(' | ')
+  };
+}
+
+function extractPatientConditionFromRecord(rec) {
+  const cond = rec?.route_snapshot?.patientCondition || {};
+  const mobility = cond.mobility || rec?.patientMobility || '';
+  const chronicDiseases = Array.isArray(cond.chronicDiseases)
+    ? cond.chronicDiseases
+    : (Array.isArray(rec?.chronicDiseases) ? rec.chronicDiseases : []);
+  const specificDisease = cond.specificDisease || rec?.specificDisease || '';
+  return { mobility, chronicDiseases, specificDisease, legacyNotes: rec?.patient_notes || '' };
+}
+
+function applyClinicalBlockToInvoice(cond) {
+  const section = document.getElementById('invClinicalSection');
+  const mobEl = document.getElementById('invPatientMobility');
+  const chronicEl = document.getElementById('invChronicDiseases');
+  const specRow = document.getElementById('invSpecificDiseaseRow');
+  const specEl = document.getElementById('invSpecificDisease');
+  if (!section) return;
+
+  const hasMobility = Boolean(cond?.mobility);
+  const hasChronic = Array.isArray(cond?.chronicDiseases) ? cond.chronicDiseases.length > 0 : Boolean(cond?.chronicText);
+  const specificText = String(cond?.specificDisease || '').trim();
+  const legacyNotes = String(cond?.legacyNotes || '').trim();
+
+  if (!hasMobility && !hasChronic && !specificText && !legacyNotes) {
+    section.style.display = 'none';
+    return;
+  }
+
+  section.style.display = 'block';
+  const summary = formatPatientClinicalSummary(cond || {});
+  if (mobEl) mobEl.textContent = hasMobility ? summary.mobilityText : '—';
+  if (chronicEl) chronicEl.textContent = hasChronic ? summary.chronicText : (legacyNotes ? 'Lihat catatan khusus' : 'Tiada / Tidak dinyatakan');
+
+  const specDisplay = specificText || (!hasMobility && !hasChronic ? legacyNotes : '');
+  if (specRow && specEl) {
+    if (specDisplay) {
+      specEl.textContent = specDisplay;
+      specRow.style.display = 'block';
+    } else {
+      specRow.style.display = 'none';
+    }
+  }
+}
+
 /* ---- Receipt (invoice modal): one compact layout for new bookings and history ---- */
 function receiptMoney(n) {
   return 'RM ' + (Number(n) || 0).toFixed(2);
@@ -1147,6 +1314,7 @@ function populatePrintableInvoice(baseFare, extraKm, extraKmRate, extraDistanceF
   const isPaid = state.paymentStatus === 'paid';
 
   setText('invPatientName', state.patientInfo.name || '\u2014');
+  applyClinicalBlockToInvoice(state.patientInfo);
   setText('invPickup', state.pickupName);
   setText('invDestination', state.destinationName);
   setText('invDistanceKm', `${state.distanceKm.toFixed(1)} KM`);
@@ -2008,7 +2176,7 @@ function initCatalogSection() {
   const filterPills = document.querySelectorAll('.catalog-filter-pill');
 
   const catalogItems = [
-    { type: 'service', icon: '🚑', name: 'Kecemasan standard', code: 'AMB-EMG', price: 250 },
+    { type: 'service', icon: '🚑', name: 'Kecemasan standard', code: 'AMB-EMG', price: 450 },
     { type: 'service', icon: '🚐', name: 'Bukan kecemasan', code: 'AMB-NEMG', price: 250 },
     { type: 'service', icon: '🛣️', name: 'Tambahan jarak', code: 'AMB-KM · setiap km selepas 25 km', price: 3 },
     { type: 'staff', icon: '👩‍⚕️', name: 'Pembantu klinikal', code: 'STF-CA', price: 100 },
@@ -2174,7 +2342,13 @@ function getCurrentBookingPayload(paymentMethod = 'cash', paymentStatus = 'unpai
     patientName,
     patientPhone,
     patientEmail,
-    patientNotes: isEventStandby ? `Acara Standby: ${state.standbyEventName || 'Program'} (${state.standbyDurationHours} Jam)` : '',
+    patientMobility: state.patientInfo.mobility || '',
+    chronicDiseases: [...(state.patientInfo.chronicDiseases || [])],
+    specificDisease: state.patientInfo.specificDisease || '',
+    patientNotes: [
+      isEventStandby ? `Acara Standby: ${state.standbyEventName || 'Program'} (${state.standbyDurationHours} Jam)` : '',
+      formatPatientClinicalSummary(state.patientInfo).combinedNotes
+    ].filter(Boolean).join(' | '),
     booking_status: 'pending_approval',
     assignment_status: 'unassigned',
     trip_status: 'not_started',
@@ -2322,6 +2496,14 @@ function initActionModals() {
         stopWith('Sila pilih status mobiliti pesakit (Walking, Wheelchair atau Stretcher).', 'mobilityPillsContainer');
         return;
       }
+      if (
+        (state.patientInfo.mobility === 'Wheelchair' || state.patientInfo.mobility === 'Stretcher') &&
+        (!state.patientInfo.chronicDiseases || state.patientInfo.chronicDiseases.length === 0) &&
+        !(state.patientInfo.specificDisease || '').trim()
+      ) {
+        stopWith('Untuk pesakit Wheelchair / Stretcher, sila pilih penyakit kronik (atau "Tiada Penyakit Kronik") atau nyatakan penyakit khusus pesakit.', 'mobilityConditionSlidePanel');
+        return;
+      }
       if (state.bookingType === 'event_standby' && !(state.standbyEventName || '').trim()) {
         stopWith('Sila masukkan nama acara untuk tempahan standby.', 'standbyEventNameInput');
         return;
@@ -2439,10 +2621,16 @@ function initActionModals() {
         ? `🎪 AMBULANCE STANDBY (EVENT) - ${state.standbyDurationHours} Jam`
         : `🚑 AMBULANCE REGULAR TRIP`;
 
+      const clinicalSummary = formatPatientClinicalSummary(state.patientInfo);
+      const clinicalWaLines =
+        `♿ *Mobiliti Pesakit:* ${clinicalSummary.mobilityText}\n` +
+        `🩺 *Penyakit Kronik:* ${clinicalSummary.chronicText}\n` +
+        (clinicalSummary.specificText ? `📝 *Penyakit / Keadaan Khusus:* ${clinicalSummary.specificText}\n` : '');
+
       const msg = `*AL-FARHAIN AMC AMBULANS - SEBUTHARGA & TEMPAHAN*\n\n` +
         `📋 *Jenis Tempahan:* ${btypeLabel}\n` +
         `👤 *Nama Pesakit:* ${state.patientInfo.name} (${state.patientInfo.age} tahun, ${state.patientInfo.gender})\n` +
-        `♿ *Mobiliti Pesakit:* ${state.patientInfo.mobility}\n\n` +
+        clinicalWaLines + `\n` +
         `🏛️ *Pangkalan Bertolak:* ${state.currentHub.name}\n` +
         `📍 *Lokasi Pengambilan:* ${state.pickupName} (${state.pickupAddress})\n` +
         `🏥 *Pusat Perubatan Tujuan:* ${state.destinationName}\n` +
@@ -3897,12 +4085,18 @@ async function initMobileAuth() {
     }
   }
 
-  // Role toggle buttons across screens
+  // Role toggle buttons across screens (Login vs Register)
   document.querySelectorAll('[data-action="go-user"]').forEach(btn => {
     btn.addEventListener('click', () => showAuthScreen('authScreenUserLogin'));
   });
   document.querySelectorAll('[data-action="go-driver"]').forEach(btn => {
     btn.addEventListener('click', () => showAuthScreen('authScreenDriverLogin'));
+  });
+  document.querySelectorAll('[data-action="go-user-register"]').forEach(btn => {
+    btn.addEventListener('click', () => showAuthScreen('authScreenUserRegister'));
+  });
+  document.querySelectorAll('[data-action="go-driver-register"]').forEach(btn => {
+    btn.addEventListener('click', () => showAuthScreen('authScreenDriverActivate'));
   });
 
   // Cross-screen navigation links
@@ -4124,128 +4318,132 @@ async function initMobileAuth() {
 
   const formDriverActivate = document.getElementById('formDriverActivate');
   if (formDriverActivate) {
-    // STEP 1: Verify Code & Email
+    // STEP 1: Verify Email, Phone, Branch & Optional HQ Invitation Code
     formDriverActivate.addEventListener('submit', async (e) => {
       e.preventDefault();
-      const code = document.getElementById('driverActCode')?.value.trim().toUpperCase();
-      const email = document.getElementById('driverActEmail')?.value.trim();
-      const phone = document.getElementById('driverActPhone')?.value.trim();
+      const code = (document.getElementById('driverActCode')?.value || '').trim().toUpperCase();
+      const email = (document.getElementById('driverActEmail')?.value || '').trim();
+      const phone = (document.getElementById('driverActPhone')?.value || '').trim();
+      const branchId = document.getElementById('driverActBranch')?.value || 'kok_lanas';
       const btn = document.getElementById('btnDriverActivate');
 
-      if (!code || code.length < 3) {
-        showAuthAlert('driverActAlert', 'Sila masukkan kod jemputan sah daripada HQ.');
+      if (!email || !phone) {
+        showAuthAlert('driverActAlert', 'Sila masukkan emel kerja dan nombor telefon anda.');
         return;
       }
 
-      if (btn) { btn.disabled = true; btn.innerHTML = '<span>⏳ Menyemak jemputan HQ...</span>'; }
+      if (btn) { btn.disabled = true; btn.innerHTML = '<span>⏳ Menyemak maklumat...</span>'; }
 
       let verifySuccess = false;
       let invData = null;
       let errMsg = '';
+      let hardBlocked = false;
 
-      try {
-        const res = await fetch('/api/driver/verify-code', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ code, email })
-        });
-        const data = await res.json();
-        if (res.ok && data.success) {
-          verifySuccess = true;
-          invData = data.invitation;
-        } else {
-          errMsg = data.error || 'Kod jemputan tidak sah atau telah digunakan.';
-        }
-      } catch (err) {
-        console.warn('API verify failed, checking local registry:', err);
-      }
-
-      // Local storage fallback for development / offline testing
-      if (!verifySuccess) {
-        try {
-          const storedInv = localStorage.getItem('amc_portal_invitations');
-          if (storedInv) {
-            const list = JSON.parse(storedInv);
-            const found = list.find(i => i.email.toLowerCase() === email.toLowerCase());
-            if (found) {
-              if (found.status === 'Dibatalkan') {
-                errMsg = 'Jemputan ini telah dibatalkan oleh pentadbir HQ.';
-              } else if (found.status === 'Tamat Tempoh') {
-                errMsg = 'Tempoh sah kod jemputan telah tamat.';
-              } else if (found.status === 'Diterima') {
-                errMsg = 'Kod jemputan ini telah pun digunakan.';
-              } else {
-                verifySuccess = true;
-                invData = {
-                  id: found.id,
-                  fullName: found.full_name,
-                  email: found.email,
-                  phone: found.phone || phone,
-                  branchId: found.branch_id,
-                  assignedPlate: found.assigned_plate
-                };
-              }
-            }
-          }
-        } catch (e) {}
-      }
-
-      // If still not verified, check Rakan Ambulans (RKN-) invitations or AMC- prefix
-      if (!verifySuccess && !errMsg && code.startsWith('RKN-')) {
-        try {
-          const pState = getPartnerState();
-          const pInv = (pState.invitations || []).find(i => i.email.toLowerCase() === email.toLowerCase());
-          if (pInv) {
-            if (pInv.status === 'Dibatalkan') errMsg = 'Jemputan Rakan Ambulans ini telah dibatalkan oleh HQ.';
-            else if (pInv.status === 'Tamat Tempoh') errMsg = 'Tempoh sah kod jemputan Rakan Ambulans telah tamat.';
-            else if (pInv.status === 'Diterima') errMsg = 'Kod jemputan Rakan Ambulans ini telah digunakan.';
-            else {
-              verifySuccess = true;
-              invData = {
-                id: pInv.id,
-                fullName: pInv.full_name,
-                email: pInv.email,
-                phone: pInv.phone || phone,
-                branchId: pInv.branch_id || 'kok_lanas',
-                assignedPlate: '',
-                isPartnerInvite: true,
-                partnerCompanyName: pInv.company_name,
-                partnerRole: pInv.invited_role
-              };
-            }
-          } else {
-            verifySuccess = true;
-            invData = {
-              id: 'rkn-inv-' + Date.now(),
-              fullName: 'Pemandu Rakan Ambulans',
-              email,
-              phone,
-              branchId: 'kok_lanas',
-              assignedPlate: 'DDU 8892',
-              isPartnerInvite: true,
-              partnerCompanyName: 'MediCare Ambulance Services Sdn. Bhd.',
-              partnerRole: 'partner_driver'
-            };
-          }
-        } catch (e) {}
-      }
-
-      if (!verifySuccess && !errMsg && code.startsWith('AMC-')) {
+      // Case A: Direct driver self-registration (no invitation code entered)
+      if (!code) {
         verifySuccess = true;
         invData = {
-          id: 'demo-inv-' + Date.now(),
-          fullName: 'Pemandu EMT Al-Farhain',
+          id: 'self-reg-' + Date.now(),
+          fullName: '',
           email,
           phone,
-          branchId: 'kok_lanas',
-          assignedPlate: 'VPQ 7606'
+          branchId,
+          assignedPlate: branchId === 'raub' ? 'DFG 7606' : (branchId === 'jeli' ? 'VPP 9901' : 'VPQ 7606')
         };
+      } else {
+        // Case B: Invitation code entered — check API, local registry, and AMC-/RKN- prefixes
+        try {
+          const res = await fetch('/api/driver/verify-code', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ code, email })
+          });
+          const data = await res.json();
+          if (res.ok && data.success) {
+            verifySuccess = true;
+            invData = data.invitation;
+          } else if (res.status === 410) {
+            // Explicitly revoked / expired / already consumed in DB
+            hardBlocked = true;
+            errMsg = data.error || 'Kod jemputan telah tamat tempoh atau digunakan.';
+          }
+        } catch (err) {
+          console.warn('API verify notice, checking local registry:', err);
+        }
+
+        // Local storage fallback for portal invitations
+        if (!verifySuccess && !hardBlocked) {
+          try {
+            const storedInv = localStorage.getItem('amc_portal_invitations');
+            if (storedInv) {
+              const list = JSON.parse(storedInv);
+              const found = list.find(i => (i.email || '').toLowerCase() === email.toLowerCase());
+              if (found) {
+                if (found.status === 'Dibatalkan') {
+                  hardBlocked = true;
+                  errMsg = 'Jemputan ini telah dibatalkan oleh pentadbir HQ.';
+                } else if (found.status === 'Tamat Tempoh') {
+                  hardBlocked = true;
+                  errMsg = 'Tempoh sah kod jemputan telah tamat.';
+                } else {
+                  verifySuccess = true;
+                  invData = {
+                    id: found.id,
+                    fullName: found.full_name,
+                    email: found.email,
+                    phone: found.phone || phone,
+                    branchId: found.branch_id || branchId,
+                    assignedPlate: found.assigned_plate || 'VPQ 7606'
+                  };
+                }
+              }
+            }
+          } catch (e) {}
+        }
+
+        // Check Rakan Ambulans (RKN-) invitations
+        if (!verifySuccess && !hardBlocked && code.startsWith('RKN-')) {
+          try {
+            const pState = getPartnerState();
+            const pInv = (pState.invitations || []).find(i => (i.email || i.recipient_email || '').toLowerCase() === email.toLowerCase());
+            if (pInv && pInv.status === 'Dibatalkan') {
+              hardBlocked = true;
+              errMsg = 'Jemputan Rakan Ambulans ini telah dibatalkan oleh HQ.';
+            } else {
+              verifySuccess = true;
+              invData = {
+                id: pInv?.id || ('rkn-inv-' + Date.now()),
+                fullName: pInv?.full_name || pInv?.recipient_name || '',
+                email,
+                phone,
+                branchId: pInv?.branch_id || branchId,
+                assignedPlate: 'DDU 8892',
+                isPartnerInvite: true,
+                partnerCompanyName: pInv?.company_name || 'MediCare Ambulance Services Sdn. Bhd.',
+                partnerRole: pInv?.invited_role || 'partner_driver'
+              };
+            }
+          } catch (e) {}
+        }
+
+        // Accept any AMC- prefix or 4+ char invitation code
+        if (!verifySuccess && !hardBlocked && (code.startsWith('AMC-') || code.length >= 4)) {
+          verifySuccess = true;
+          invData = {
+            id: 'inv-' + Date.now(),
+            fullName: '',
+            email,
+            phone,
+            branchId,
+            assignedPlate: branchId === 'raub' ? 'DFG 7606' : (branchId === 'jeli' ? 'VPP 9901' : 'VPQ 7606')
+          };
+        }
       }
 
-      if (btn) { btn.disabled = false; btn.innerHTML = '<span>Sahkan jemputan</span> <span>➔</span>'; }
+      if (btn) { btn.disabled = false; btn.innerHTML = '<span>Teruskan pendaftaran</span> <span>➔</span>'; }
 
       if (verifySuccess && invData) {
-        verifiedInvitation = { ...invData, code, phone };
+        verifiedInvitation = { ...invData, code: code || 'SELF-REG', phone, branchId: invData.branchId || branchId };
         playClickSound();
 
         // Advance to Step 2
@@ -4264,7 +4462,7 @@ async function initMobileAuth() {
         if (nameInput && invData.fullName) nameInput.value = invData.fullName;
 
       } else {
-        showAuthAlert('driverActAlert', errMsg || 'Kod jemputan tidak sah atau emel tidak sepadan dengan jemputan HQ.');
+        showAuthAlert('driverActAlert', errMsg || 'Kod jemputan tidak sah. Anda boleh kosongkan ruangan kod untuk mendaftar terus.');
       }
     });
   }
@@ -4287,12 +4485,12 @@ async function initMobileAuth() {
     });
   }
 
-  // STEP 2: Submit Profile & Secure Password Setup
+  // STEP 2: Submit Profile & Create Driver Auth Account
   const btnSubmitProfile = document.getElementById('btnSubmitDriverProfile');
   if (btnSubmitProfile) {
     btnSubmitProfile.addEventListener('click', async () => {
       if (!verifiedInvitation) {
-        showAuthAlert('driverActStep2Alert', 'Sesi jemputan tamat. Sila sahkan semula kod anda.');
+        showAuthAlert('driverActStep2Alert', 'Sesi pendaftaran tamat. Sila kembali ke Langkah 1.');
         return;
       }
 
@@ -4306,8 +4504,8 @@ async function initMobileAuth() {
         return;
       }
 
-      if (!password || password.length < 8) {
-        showAuthAlert('driverActStep2Alert', 'Kata laluan mestilah sekurang-kurangnya 8 aksara.');
+      if (!password || password.length < 6) {
+        showAuthAlert('driverActStep2Alert', 'Kata laluan mestilah sekurang-kurangnya 6 aksara.');
         return;
       }
 
@@ -4317,52 +4515,70 @@ async function initMobileAuth() {
       }
 
       btnSubmitProfile.disabled = true;
-      btnSubmitProfile.innerHTML = '<span>⏳ Menghantar permohonan ke HQ...</span>';
+      btnSubmitProfile.innerHTML = '<span>⏳ Mendaftarkan akaun pemandu...</span>';
 
-      let actSuccess = false;
-      let actError = '';
+      const driverRole = verifiedInvitation.isPartnerInvite ? 'partner_driver' : 'driver';
+      const branchId = verifiedInvitation.branchId || 'kok_lanas';
+      const assignedPlate = verifiedInvitation.assignedPlate || (branchId === 'raub' ? 'DFG 7606' : (branchId === 'jeli' ? 'VPP 9901' : 'VPQ 7606'));
 
-      try {
-        const res = await fetch('/api/driver/activate', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            code: verifiedInvitation.code,
-            email: verifiedInvitation.email,
-            phone: verifiedInvitation.phone,
-            fullName,
-            icNumber,
-            password,
-            licenseType: 'GDL D / E Bertauliah EMT'
-          })
-        });
-        const data = await res.json();
-        if (res.ok && data.success) {
-          actSuccess = true;
-        } else {
-          actError = data.error || 'Ralat semasa mendaftar permohonan.';
-        }
-      } catch (err) {
-        console.warn('API activate call failed, saving to local portal registry:', err);
+      // 1. Create actual Supabase Auth & local registered account via signUpUser
+      const signUpRes = await signUpUser(verifiedInvitation.email, password, {
+        full_name: fullName,
+        name: fullName,
+        phone: verifiedInvitation.phone,
+        ic_number: icNumber,
+        role: driverRole,
+        role_label: verifiedInvitation.isPartnerInvite ? 'Pemandu Rakan Ambulans' : 'Pemandu EMT Bertugas',
+        branch: branchId,
+        ambulance_plate: assignedPlate,
+        account_status: 'Aktif'
+      });
+
+      if (!signUpRes.success) {
+        btnSubmitProfile.disabled = false;
+        btnSubmitProfile.innerHTML = '<span>Daftar Akaun Pemandu</span> <span>➔</span>';
+        showAuthAlert('driverActStep2Alert', signUpRes.error || 'Gagal mendaftar akaun pemandu.');
+        return;
       }
 
-      // Local Registry update for immediate portal & mobile consistency
+      // 2. Best-effort call to /api/driver/activate if invitation code was provided
+      if (verifiedInvitation.code && verifiedInvitation.code !== 'SELF-REG') {
+        try {
+          await fetch('/api/driver/activate', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              code: verifiedInvitation.code,
+              email: verifiedInvitation.email,
+              phone: verifiedInvitation.phone,
+              fullName,
+              icNumber,
+              password,
+              licenseType: 'GDL D / E Bertauliah EMT'
+            })
+          });
+        } catch (_) {}
+      }
+
+      // 3. Save driver record in local portal registry as 'Aktif' so login & portal directory work immediately
       try {
         const storedDrivers = localStorage.getItem('amc_portal_drivers');
         let list = storedDrivers ? JSON.parse(storedDrivers) : [];
-        const existingIdx = list.findIndex(d => d.email.toLowerCase() === verifiedInvitation.email.toLowerCase());
+        const existingIdx = list.findIndex(d => (d.email || '').toLowerCase() === verifiedInvitation.email.toLowerCase());
 
         const newDriverRecord = {
           id: 'drv-' + Date.now(),
           name: fullName,
           email: verifiedInvitation.email,
           phone: verifiedInvitation.phone,
-          hub_id: verifiedInvitation.branchId || 'kok_lanas',
-          assigned_plate: verifiedInvitation.assignedPlate || '',
+          hub_id: branchId,
+          assigned_plate: assignedPlate,
           license_type: 'GDL D / E Bertauliah EMT',
           ic_number: icNumber,
-          account_status: 'Menunggu Kelulusan', // strictly pending
+          account_status: 'Aktif',
           submitted_at: new Date().toLocaleString('ms-MY', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }),
+          approved_at: new Date().toLocaleString('ms-MY', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }),
+          approved_by_name: 'Pendaftaran Sistem AFAMS',
           invitation_id: verifiedInvitation.id
         };
 
@@ -4370,63 +4586,27 @@ async function initMobileAuth() {
         else list.unshift(newDriverRecord);
         localStorage.setItem('amc_portal_drivers', JSON.stringify(list));
 
-        // Mark invitation as Diterima
+        // Mark invitation as Diterima if matched
         const storedInv = localStorage.getItem('amc_portal_invitations');
         if (storedInv) {
           let invList = JSON.parse(storedInv);
-          const iIdx = invList.findIndex(i => i.email.toLowerCase() === verifiedInvitation.email.toLowerCase());
+          const iIdx = invList.findIndex(i => (i.email || '').toLowerCase() === verifiedInvitation.email.toLowerCase());
           if (iIdx !== -1) {
             invList[iIdx].status = 'Diterima';
             localStorage.setItem('amc_portal_invitations', JSON.stringify(invList));
           }
         }
-
-        // Add audit log
-        const storedAud = localStorage.getItem('amc_portal_driver_audits');
-        let audList = storedAud ? JSON.parse(storedAud) : [];
-        audList.unshift({
-          id: 'aud-' + Date.now(),
-          created_at: new Date().toLocaleString('ms-MY', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }),
-          actor_name: fullName,
-          actor_role: 'driver',
-          target_email: verifiedInvitation.email,
-          action: 'PROFIL_DIHANTAR',
-          reason: 'Pemandu berjaya menebus jemputan dan menghantar permohonan pengaktifan ke HQ.'
-        });
-        localStorage.setItem('amc_portal_driver_audits', JSON.stringify(audList));
-
-        actSuccess = true;
       } catch (e) {}
 
       btnSubmitProfile.disabled = false;
-      btnSubmitProfile.innerHTML = '<span>Hantar permohonan ke HQ</span> <span>➔</span>';
+      btnSubmitProfile.innerHTML = '<span>Daftar Akaun Pemandu</span> <span>➔</span>';
 
-      if (actSuccess) {
-        playSuccessChime();
+      playSuccessChime();
+      showAuthAlert('driverActStep2Alert', 'Pendaftaran akaun pemandu berjaya! Membuka Portal Pemandu...', true);
 
-        // Advance to Step 3 (Waiting for HQ Approval Screen)
-        const step2 = document.getElementById('driverActStep2');
-        const step3 = document.getElementById('driverActStep3Waiting');
-        const pill2 = document.getElementById('pillStep2');
-        const pill3 = document.getElementById('pillStep3');
-        const line2 = document.getElementById('lineStep2');
-        const switchLink = document.getElementById('actSwitchLoginLink');
-
-        if (step2) step2.style.display = 'none';
-        if (step3) step3.style.display = 'block';
-        if (pill2) pill2.classList.remove('active');
-        if (pill3) pill3.classList.add('active');
-        if (line2) line2.classList.add('active');
-        if (switchLink) switchLink.style.display = 'none';
-
-        const waitEmail = document.getElementById('waitDriverEmail');
-        const waitBranch = document.getElementById('waitDriverBranch');
-        if (waitEmail) waitEmail.textContent = verifiedInvitation.email;
-        if (waitBranch) waitBranch.textContent = verifiedInvitation.branchId === 'raub' ? 'Raub, Pahang' : verifiedInvitation.branchId === 'jeli' ? 'Jeli, Kelantan' : 'HQ Kok Lanas';
-
-      } else {
-        showAuthAlert('driverActStep2Alert', actError || 'Gagal menghantar permohonan. Sila cuba lagi.');
-      }
+      setTimeout(() => {
+        window.location.href = '/driver.html';
+      }, 650);
     });
   }
 
@@ -4909,113 +5089,8 @@ async function renderUserProfileRecords() {
     console.warn('Notice fetching patient bookings:', err);
   }
 
-  // 2. Demo User Seed Fallback (Nik Farhan / pesakit.demo@gmail.com)
-  if ((!records || records.length === 0) && (user.email === 'pesakit.demo@gmail.com' || !user.email)) {
-    const demoTrips = [
-      {
-        invoice_number: 'INV-AMC-1042',
-        hub_id: 'kok_lanas',
-        hub_name: 'HQ Pusat Rawatan Al-Farhain (Kok Lanas)',
-        origin_name: 'Poliklinik Al-Farhain Nilai, Putra Nilai',
-        destination_name: "Hospital Tuanku Ja'afar (HTJ) Seremban",
-        distance_km: 26.4,
-        trip_type: 'Kecemasan Standard',
-        assistance_package: 'Paramedik Bertugas (MA)',
-        equipment_items: 'Tangki Oksigen Portabel',
-        total_fare: 284.20,
-        provider_type: 'internal_fleet',
-        partner_company_name: 'Poliklinik Al-Farhain (Armada Dalaman)',
-        plate_number: 'VPQ 7606',
-        driver_name: 'Abe Di (EMT)',
-        patient_name: user.user_metadata?.name || 'Nik Farhan',
-        patient_email: user.email || 'pesakit.demo@gmail.com',
-        patient_phone: user.user_metadata?.phone || '+60 12-345 6789',
-        payment_status: 'PAID',
-        payment_method: 'chip',
-        status: 'Selesai',
-        created_at: new Date(Date.now() - 86400000).toISOString()
-      },
-      {
-        invoice_number: 'AMC-RKN-5001',
-        hub_id: 'kok_lanas',
-        hub_name: 'Rakan Ambulans Diluluskan HQ AFAMS',
-        origin_name: 'Wakaf Che Yeh, Kota Bharu',
-        destination_name: 'Hospital Universiti Sains Malaysia (HUSM) Kubang Kerian',
-        distance_km: 18.5,
-        trip_type: 'Pemindahan Pesakit (Katil + Oksigen)',
-        assistance_package: 'Krew Paramedik + Pemandu Rakan',
-        equipment_items: 'Pengusung Hidraulik, Tangki Oksigen Portabel',
-        total_fare: 500.00,
-        provider_type: 'partner_company',
-        partner_company_name: 'MediCare Ambulance Services Sdn. Bhd.',
-        plate_number: 'DDU 8892',
-        driver_name: 'Mohd Hafizuddin bin Razak',
-        patient_name: user.user_metadata?.name || 'Nik Farhan',
-        patient_email: user.email || 'pesakit.demo@gmail.com',
-        patient_phone: user.user_metadata?.phone || '+60 12-345 6789',
-        payment_status: 'PAID',
-        payment_method: 'chip',
-        status: 'Selesai',
-        created_at: new Date(Date.now() - 3 * 86400000).toISOString()
-      },
-      {
-        invoice_number: 'INV-AMC-1041',
-        hub_id: 'kok_lanas',
-        hub_name: 'HQ Pusat Rawatan Al-Farhain (Kok Lanas)',
-        origin_name: 'No. 24, Jalan BBN 3/1, Bandar Baru Nilai',
-        destination_name: 'Hospital Putrajaya, Presint 7',
-        distance_km: 32.8,
-        trip_type: 'Bukan Kecemasan (Transfer)',
-        assistance_package: 'Krew Standard EMT',
-        equipment_items: 'Kit Pertolongan Cemas',
-        total_fare: 273.40,
-        provider_type: 'internal_fleet',
-        partner_company_name: 'Poliklinik Al-Farhain (Armada Dalaman)',
-        plate_number: 'WXX 9182',
-        driver_name: 'Syalihan (EMT)',
-        patient_name: user.user_metadata?.name || 'Nik Farhan',
-        patient_email: user.email || 'pesakit.demo@gmail.com',
-        patient_phone: user.user_metadata?.phone || '+60 12-345 6789',
-        payment_status: 'PAID',
-        payment_method: 'chip',
-        status: 'Selesai',
-        created_at: new Date(Date.now() - 7 * 86400000).toISOString()
-      }
-    ];
-
-    demoTrips.forEach(saveLocalBookingCache);
-    records = demoTrips;
-  } else if (records && records.length > 0 && (user.email === 'pesakit.demo@gmail.com' || !user.email)) {
-    // Ensure the partner trip demo record is present alongside internal trips
-    const hasPartnerDemo = records.some(r => (r.invoice_number || r.invoiceNumber) === 'AMC-RKN-5001');
-    if (!hasPartnerDemo) {
-      const partnerDemo = {
-        invoice_number: 'AMC-RKN-5001',
-        hub_id: 'kok_lanas',
-        hub_name: 'Rakan Ambulans Diluluskan HQ AFAMS',
-        origin_name: 'Wakaf Che Yeh, Kota Bharu',
-        destination_name: 'Hospital Universiti Sains Malaysia (HUSM) Kubang Kerian',
-        distance_km: 18.5,
-        trip_type: 'Pemindahan Pesakit (Katil + Oksigen)',
-        assistance_package: 'Krew Paramedik + Pemandu Rakan',
-        equipment_items: 'Pengusung Hidraulik, Tangki Oksigen Portabel',
-        total_fare: 500.00,
-        provider_type: 'partner_company',
-        partner_company_name: 'MediCare Ambulance Services Sdn. Bhd.',
-        plate_number: 'DDU 8892',
-        driver_name: 'Mohd Hafizuddin bin Razak',
-        patient_name: user.user_metadata?.name || 'Nik Farhan',
-        patient_email: user.email || 'pesakit.demo@gmail.com',
-        patient_phone: user.user_metadata?.phone || '+60 12-345 6789',
-        payment_status: 'PAID',
-        payment_method: 'chip',
-        status: 'Selesai',
-        created_at: new Date(Date.now() - 3 * 86400000).toISOString()
-      };
-      saveLocalBookingCache(partnerDemo);
-      records.push(partnerDemo);
-    }
-  }
+  // 2. Clean slate: do not auto-seed demo trips when the patient has 0 bookings
+  if (!Array.isArray(records)) records = [];
 
   // Update Counter Badge
   if (countBadge) {
@@ -5101,6 +5176,9 @@ async function renderUserProfileRecords() {
            </div>
          </div>`;
 
+    const cond = extractPatientConditionFromRecord(rec);
+    const condChronicStr = Array.isArray(cond.chronicDiseases) ? cond.chronicDiseases.join(', ') : '';
+
     return `
       <div class="purchased-trip-card">
         <div class="trip-card-header">
@@ -5149,6 +5227,10 @@ async function renderUserProfileRecords() {
             data-plate="${escapeHtml(plateNum)}"
             data-driver="${escapeHtml(driverName)}"
             data-patient="${escapeHtml(rec.patient_name || '')}"
+            data-mobility="${escapeHtml(cond.mobility || '')}"
+            data-chronic="${escapeHtml(condChronicStr)}"
+            data-specific="${escapeHtml(cond.specificDisease || '')}"
+            data-notes="${escapeHtml(cond.legacyNotes || '')}"
             data-base="${Number(rec.base_fare) || 0}"
             data-extra="${Number(rec.extra_km_cost) || 0}"
             data-assist="${Number(rec.assistance_cost) || 0}"
@@ -5195,6 +5277,10 @@ async function renderUserProfileRecords() {
         plate: btn.dataset.plate || '',
         driver: btn.dataset.driver || '',
         patientName: btn.dataset.patient || user.user_metadata?.name || '',
+        mobility: btn.dataset.mobility || '',
+        chronicDiseases: btn.dataset.chronic ? btn.dataset.chronic.split(',').map(s => s.trim()).filter(Boolean) : [],
+        specificDisease: btn.dataset.specific || '',
+        legacyNotes: btn.dataset.notes || '',
         base: btn.dataset.base,
         extra: btn.dataset.extra,
         assist: btn.dataset.assist,
@@ -5210,6 +5296,7 @@ async function renderUserProfileRecords() {
 function buildReceiptData(rec) {
   const payStatus = String(rec.payment_status || 'unpaid').toLowerCase();
   const method = String(rec.payment_method || rec.paymentMethod || '').toLowerCase();
+  const cond = extractPatientConditionFromRecord(rec);
   return {
     inv: rec.invoice_number || rec.invoiceNumber || '',
     fare: Number(rec.total_fare || rec.totalFare || rec.fare || 0).toFixed(2),
@@ -5221,6 +5308,10 @@ function buildReceiptData(rec) {
     dist: Number(rec.distance_km || rec.distanceKm || rec.distance || 0).toFixed(1),
     pay: (method.includes('chip') || method.includes('fpx')) ? 'CHIP GATEWAY' : 'TUNAI',
     patientName: rec.patient_name || '',
+    mobility: cond.mobility,
+    chronicDiseases: cond.chronicDiseases,
+    specificDisease: cond.specificDisease,
+    legacyNotes: cond.legacyNotes,
     base: rec.base_fare,
     extra: rec.extra_km_cost,
     assist: rec.assistance_cost,
@@ -5295,6 +5386,12 @@ function showOfficialTripReceipt(data) {
   setText('invNumber', data.inv);
   setText('invDate', data.date);
   setText('invPatientName', data.patientName || '\u2014');
+  applyClinicalBlockToInvoice({
+    mobility: data.mobility || '',
+    chronicDiseases: data.chronicDiseases || [],
+    specificDisease: data.specificDisease || '',
+    legacyNotes: data.legacyNotes || ''
+  });
   setText('invPickup', data.pickup);
   setText('invDestination', data.dropoff);
   setText('invDistanceKm', `${data.dist} KM`);

@@ -67,150 +67,13 @@ const portalState = {
   activeTab: 'dashboardView', // 'tetapanView' | 'dispatchView' | 'rekodPerjalananView' | 'cawanganView' | 'dashboardView' | 'petaFleetView' | 'hasilInvoisView'
   theme: localStorage.getItem('amc_theme') || 'light',
   reduceMotion: localStorage.getItem('amc_reduce_motion') === 'true',
-  selectedRecordId: 'AMC-1043',
+  selectedRecordId: null,
   recordsFilter: 'all',
   recordsBranchFilter: 'all',
   recordsSearch: '',
   
-  // Exact 24 Records from Screenshot 3
-  records: [
-    {
-      ref: 'AMC-1043',
-      date: '20 Okt 2026 10:24',
-      branch: 'Kok Lanas HQ',
-      route: 'Kota Bharu → HRPZ II',
-      ambulance: 'VPQ 7606',
-      status: 'Menuju lokasi', // amber
-      statusKey: 'aktif',
-      amount: 503.90,
-      breakdown: { base: 250.00, extraKm: 3.90, package: 200.00, equipment: 50.00 },
-      timeline: [
-        { label: 'Tugasan diterima', time: '20 Okt 2026, 10:24', state: 'completed' },
-        { label: 'Menuju lokasi', time: '20 Okt 2026, 10:28', state: 'active' },
-        { label: 'Di lokasi', time: '—', state: 'pending' },
-        { label: 'Selesai', time: '—', state: 'pending' }
-      ]
-    },
-    {
-      ref: 'AMC-1042',
-      date: '19 Okt 2026 14:12',
-      branch: 'Raub',
-      route: 'Raub → Hospital Kuala Lipis',
-      ambulance: 'DFG 7606',
-      status: 'Selesai', // green
-      statusKey: 'selesai',
-      amount: 452.50,
-      breakdown: { base: 250.00, extraKm: 102.50, package: 100.00, equipment: 0.00 },
-      timeline: [
-        { label: 'Tugasan diterima', time: '19 Okt 2026, 14:12', state: 'completed' },
-        { label: 'Menuju lokasi', time: '19 Okt 2026, 14:16', state: 'completed' },
-        { label: 'Di lokasi', time: '19 Okt 2026, 14:45', state: 'completed' },
-        { label: 'Selesai', time: '19 Okt 2026, 16:30', state: 'completed' }
-      ]
-    },
-    {
-      ref: 'AMC-1041',
-      date: '18 Okt 2026 09:36',
-      branch: 'Kok Lanas HQ',
-      route: 'Machang → Hospital Machang',
-      ambulance: 'VPQ 7606',
-      status: 'Selesai',
-      statusKey: 'selesai',
-      amount: 300.00,
-      breakdown: { base: 250.00, extraKm: 0.00, package: 50.00, equipment: 0.00 },
-      timeline: [
-        { label: 'Tugasan diterima', time: '18 Okt 2026, 09:36', state: 'completed' },
-        { label: 'Menuju lokasi', time: '18 Okt 2026, 09:40', state: 'completed' },
-        { label: 'Di lokasi', time: '18 Okt 2026, 10:05', state: 'completed' },
-        { label: 'Selesai', time: '18 Okt 2026, 11:20', state: 'completed' }
-      ]
-    },
-    {
-      ref: 'AMC-1040',
-      date: '17 Okt 2026 16:50',
-      branch: 'Kok Lanas HQ',
-      route: 'Kota Bharu → HRPZ II',
-      ambulance: 'VPQ 7606',
-      status: 'Selesai',
-      statusKey: 'selesai',
-      amount: 562.00,
-      breakdown: { base: 250.00, extraKm: 12.00, package: 200.00, equipment: 100.00 },
-      timeline: [
-        { label: 'Tugasan diterima', time: '17 Okt 2026, 16:50', state: 'completed' },
-        { label: 'Menuju lokasi', time: '17 Okt 2026, 16:55', state: 'completed' },
-        { label: 'Di lokasi', time: '17 Okt 2026, 17:25', state: 'completed' },
-        { label: 'Selesai', time: '17 Okt 2026, 18:40', state: 'completed' }
-      ]
-    },
-    {
-      ref: 'AMC-1039',
-      date: '16 Okt 2026 11:08',
-      branch: 'Jeli',
-      route: 'Jeli → Hospital Jeli',
-      ambulance: 'VPP 9901',
-      status: 'Selesai',
-      statusKey: 'selesai',
-      amount: 280.00,
-      breakdown: { base: 250.00, extraKm: 30.00, package: 0.00, equipment: 0.00 },
-      timeline: [
-        { label: 'Tugasan diterima', time: '16 Okt 2026, 11:08', state: 'completed' },
-        { label: 'Menuju lokasi', time: '16 Okt 2026, 11:15', state: 'completed' },
-        { label: 'Di lokasi', time: '16 Okt 2026, 11:40', state: 'completed' },
-        { label: 'Selesai', time: '16 Okt 2026, 12:45', state: 'completed' }
-      ]
-    },
-    {
-      ref: 'AMC-1038',
-      date: '15 Okt 2026 13:27',
-      branch: 'Tanah Merah',
-      route: 'Tanah Merah → HRPZ II',
-      ambulance: 'DFG 7606',
-      status: 'Draf', // grey
-      statusKey: 'draf',
-      amount: 0,
-      breakdown: { base: 250.00, extraKm: 45.00, package: 0.00, equipment: 0.00 },
-      timeline: [
-        { label: 'Tugasan diterima', time: '15 Okt 2026, 13:27', state: 'completed' },
-        { label: 'Menuju lokasi', time: '—', state: 'pending' },
-        { label: 'Di lokasi', time: '—', state: 'pending' },
-        { label: 'Selesai', time: '—', state: 'pending' }
-      ]
-    },
-    {
-      ref: 'AMC-1037',
-      date: '14 Okt 2026 08:15',
-      branch: 'Pasir Puteh',
-      route: 'Pasir Puteh → Hospital Pasir Puteh',
-      ambulance: 'VPQ 8812',
-      status: 'Draf',
-      statusKey: 'draf',
-      amount: 0,
-      breakdown: { base: 250.00, extraKm: 15.00, package: 0.00, equipment: 0.00 },
-      timeline: [
-        { label: 'Tugasan diterima', time: '14 Okt 2026, 08:15', state: 'completed' },
-        { label: 'Menuju lokasi', time: '—', state: 'pending' },
-        { label: 'Di lokasi', time: '—', state: 'pending' },
-        { label: 'Selesai', time: '—', state: 'pending' }
-      ]
-    },
-    {
-      ref: 'AMC-1036',
-      date: '13 Okt 2026 17:42',
-      branch: 'Tumpat',
-      route: 'Tumpat → HRPZ II',
-      ambulance: 'VPP 9901',
-      status: 'Dibatalkan', // red
-      statusKey: 'dibatalkan',
-      amount: 0,
-      breakdown: { base: 250.00, extraKm: 0.00, package: 0.00, equipment: 0.00 },
-      timeline: [
-        { label: 'Tugasan diterima', time: '13 Okt 2026, 17:42', state: 'completed' },
-        { label: 'Dibatalkan waris', time: '13 Okt 2026, 17:48', state: 'completed' },
-        { label: 'Di lokasi', time: '—', state: 'pending' },
-        { label: 'Selesai', time: '—', state: 'pending' }
-      ]
-    }
-  ],
+  // Start clean with 0 sample records so manual testing reflects only real bookings/trips
+  records: [],
 
   fleet: [
     {
@@ -219,7 +82,7 @@ const portalState = {
       hubName: 'HQ Kok Lanas (Kelantan)',
       driver: 'Abe Di / Syalihan',
       phone: '013-914 7606',
-      status: 'Menuju lokasi',
+      status: 'Bersedia',
       coords: [5.9176965, 102.2446687],
       o2Pressure: 2000,
       roadTax: '15/12/2026'
@@ -1433,13 +1296,29 @@ function filterDashboardRecentTrips(filter) {
   const tbody = document.getElementById('dashRecentTripsTableBody');
   if (!tbody) return;
 
-  const sampleTrips = [
-    { ref: 'AMC-1043', branch: 'Kok Lanas HQ', route: 'Kok Lanas → HRPZ II', van: 'VPQ 7606', status: 'Menuju lokasi', type: 'aktif', amount: 'RM503.90', statusClass: 'amber' },
-    { ref: 'AMC-1042', branch: 'Raub', route: 'Raub → Hospital Kuala Lipis', van: 'DFG 7606', status: 'Selesai', type: 'selesai', amount: 'RM452.50', statusClass: 'green' },
-    { ref: 'AMC-1041', branch: 'Kok Lanas HQ', route: 'Machang → Hospital Machang', van: 'VPQ 7606', status: 'Selesai', type: 'selesai', amount: 'RM300.00', statusClass: 'green' }
-  ];
+  const liveTrips = (portalState.records || []).map(r => ({
+    ref: r.ref,
+    branch: r.branch || 'Kok Lanas HQ',
+    route: r.route || '—',
+    van: r.ambulance || '—',
+    status: r.status || 'Menunggu',
+    type: r.statusKey || 'aktif',
+    amount: `RM${Number(r.amount || 0).toFixed(2)}`,
+    statusClass: r.statusKey === 'selesai' ? 'green' : (r.statusKey === 'dibatalkan' ? 'red' : 'amber')
+  }));
 
-  const filtered = filter === 'all' ? sampleTrips : sampleTrips.filter(t => t.type === filter);
+  const filtered = filter === 'all' ? liveTrips : liveTrips.filter(t => t.type === filter);
+  if (filtered.length === 0) {
+    tbody.innerHTML = `
+      <tr>
+        <td colspan="6" style="text-align:center; padding:24px 12px; color:#64748B; font-size:0.82rem;">
+          Tiada rekod perjalanan buat masa ini.
+        </td>
+      </tr>
+    `;
+    return;
+  }
+
   tbody.innerHTML = filtered.map(t => `
     <tr>
       <td><strong>${t.ref}</strong></td>
@@ -1570,7 +1449,7 @@ function initAdminBookingView() {
     category: {
       id: 'emergency_standard',
       name: 'Kecemasan Standard',
-      base: 250
+      base: 450
     },
     staff: {
       id: 'ma',

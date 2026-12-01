@@ -383,6 +383,18 @@ export async function createPatientBooking(bookingInput, allBookings = []) {
     calculatedAt: new Date().toISOString()
   };
 
+  const patientCondition = {
+    mobility: bookingInput.patientMobility || '',
+    chronicDiseases: Array.isArray(bookingInput.chronicDiseases) ? bookingInput.chronicDiseases.filter(Boolean) : [],
+    specificDisease: String(bookingInput.specificDisease || '').trim()
+  };
+
+  const clinicalNoteParts = [];
+  if (patientCondition.mobility) clinicalNoteParts.push(`Mobiliti: ${patientCondition.mobility}`);
+  if (patientCondition.chronicDiseases.length > 0) clinicalNoteParts.push(`Penyakit Kronik: ${patientCondition.chronicDiseases.join(', ')}`);
+  if (patientCondition.specificDisease) clinicalNoteParts.push(`Penyakit / Keadaan Khusus: ${patientCondition.specificDisease}`);
+  const computedPatientNotes = bookingInput.patientNotes || clinicalNoteParts.join(' | ');
+
   const routeSnapshot = {
     originName: bookingInput.originName || bookingInput.pickupName,
     pickupAddress: bookingInput.pickupAddress || bookingInput.originName,
@@ -397,7 +409,8 @@ export async function createPatientBooking(bookingInput, allBookings = []) {
     stop4Name: bookingInput.stop4Name || null,
     stop4Address: bookingInput.stop4Address || null,
     stop4Coords: bookingInput.stop4Coords || null,
-    totalDistanceKm: Number(pricingSnapshot.distanceKm)
+    totalDistanceKm: Number(pricingSnapshot.distanceKm),
+    patientCondition
   };
 
   const invoiceNumber = bookingInput.invoiceNumber || `AMC-${Date.now().toString().slice(-4)}`;
@@ -469,7 +482,10 @@ export async function createPatientBooking(bookingInput, allBookings = []) {
     patientPhone: bookingInput.patientPhone,
     patient_email: bookingInput.patientEmail || '',
     patientEmail: bookingInput.patientEmail || '',
-    patient_notes: bookingInput.patientNotes || '',
+    patientMobility: patientCondition.mobility,
+    chronicDiseases: patientCondition.chronicDiseases,
+    specificDisease: patientCondition.specificDisease,
+    patient_notes: computedPatientNotes,
 
     pickup_category: routeSnapshot.pickupCategory,
     pickup_instructions: routeSnapshot.pickupInstructions,

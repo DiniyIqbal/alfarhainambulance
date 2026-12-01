@@ -101,12 +101,7 @@ async function refreshBookingsData() {
     }
   });
 
-  // Ensure initial seed / demo records exist if empty
-  if (map.size === 0) {
-    const seed = getInitialSeedBookings();
-    seed.forEach(b => map.set(b.invoice_number, b));
-  }
-
+  // Start cleanly with 0 records when no real bookings exist in Supabase or local cache
   currentBookings = Array.from(map.values()).sort((a, b) => {
     return new Date(b.created_at || 0) - new Date(a.created_at || 0);
   });
@@ -601,6 +596,14 @@ export function renderBookingDetailDrawer(booking) {
   const destName = booking.destination_name || booking.destinationName || 'Hospital Pilihan';
   const mapsDirUrl = `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(originName)}&destination=${encodeURIComponent(destName)}`;
 
+  const patientCond = booking.route_snapshot?.patientCondition || {};
+  const condMobility = patientCond.mobility || booking.patientMobility || '';
+  const condChronic = Array.isArray(patientCond.chronicDiseases)
+    ? patientCond.chronicDiseases
+    : (Array.isArray(booking.chronicDiseases) ? booking.chronicDiseases : []);
+  const condSpecific = (patientCond.specificDisease || booking.specificDisease || '').trim();
+  const hasClinicalCondition = Boolean(condMobility || condChronic.length > 0 || condSpecific);
+
   // Determine current mission step index (0: Dihantar, 1: Diluluskan, 2: Diagihkan, 3: Menuju Pengambilan, 4: Tiba Lokasi, 5: Menuju Hospital, 6: Selesai)
   let missionStep = 1;
   const currentTripStatus = (booking.trip_status || 'not_started').toLowerCase();
@@ -925,6 +928,29 @@ export function renderBookingDetailDrawer(booking) {
               </div>
             </div>
 
+            ${hasClinicalCondition ? `
+              <div style="margin-top: 6px; background: #FFF9FA; border: 1px solid #FECDD3; border-radius: 8px; padding: 10px;">
+                <b style="color: #BE123C; display: block; font-size: 0.72rem; margin-bottom: 6px;">MOBILITI &amp; PENYAKIT PESAKIT:</b>
+                ${condMobility ? `
+                  <div style="margin-bottom: 6px;">
+                    <span style="display:inline-block; background:#FFE4E6; color:#9F1239; font-size:0.7rem; font-weight:800; padding:2px 8px; border-radius:999px;">
+                      ♿ Mobiliti: ${escapeHtml(condMobility)}
+                    </span>
+                  </div>
+                ` : ''}
+                ${condChronic.length > 0 ? `
+                  <div style="display:flex; flex-wrap:wrap; gap:4px; margin-bottom:6px;">
+                    ${condChronic.map(d => `<span style="background:#FFFFFF; border:1px solid #FECDD3; color:#881337; font-size:0.68rem; font-weight:700; padding:2px 7px; border-radius:999px;">🩺 ${escapeHtml(d)}</span>`).join('')}
+                  </div>
+                ` : ''}
+                ${condSpecific ? `
+                  <div style="color:#0F172A; font-size:0.75rem; background:#FFFFFF; border:1px dashed #FDA4AF; border-radius:6px; padding:6px 8px;">
+                    <b>Keadaan Khusus:</b> ${escapeHtml(condSpecific)}
+                  </div>
+                ` : ''}
+              </div>
+            ` : ''}
+
             ${booking.patient_notes ? `
               <div style="margin-top: 6px; background: #FFFBEB; border: 1px solid #FDE68A; border-radius: 8px; padding: 10px;">
                 <b style="color: #92400E; display: block; font-size: 0.72rem; margin-bottom: 2px;">NOTA KESIHATAN / PESAKIT:</b>
@@ -1032,6 +1058,16 @@ export function renderBookingDetailDrawer(booking) {
           </div>
 
           <div style="display: flex; flex-direction: column; gap: 8px; font-size: 0.78rem;">
+            ${hasClinicalCondition ? `
+              <div style="background: #F8FAFC; border: 1px solid #E2E8F0; border-left: 3px solid var(--amc-red); border-radius: 8px; padding: 8px 10px; margin-bottom: 4px;">
+                <div style="font-size: 0.68rem; font-weight: 800; color: var(--amc-red); text-transform: uppercase; margin-bottom: 4px;">
+                  Maklumat Klinikal Pada Invois
+                </div>
+                ${condMobility ? `<div style="font-size: 0.74rem; color: #0F172A;"><b>Mobiliti:</b> ${escapeHtml(condMobility)}</div>` : ''}
+                ${condChronic.length > 0 ? `<div style="font-size: 0.74rem; color: #0F172A;"><b>Penyakit Kronik:</b> ${escapeHtml(condChronic.join(', '))}</div>` : ''}
+                ${condSpecific ? `<div style="font-size: 0.73rem; color: #475569; margin-top: 2px;"><b>Khusus:</b> ${escapeHtml(condSpecific)}</div>` : ''}
+              </div>
+            ` : ''}
             <div style="display: flex; justify-content: space-between;">
               <span style="color: #475569;">Kadar Asas Pakej:</span>
               <span style="font-weight: 700;">RM ${Number(booking.base_fare || pkg.baseFare || 250).toFixed(2)}</span>
@@ -1388,75 +1424,121 @@ function openManualBookingModal(showToast, playSuccessChime) {
   }
 
   modal.innerHTML = `
-    <div class="admin-modal-box" style="max-width: 540px; background: #fff; border-radius: 12px; padding: 20px; box-shadow: 0 10px 30px rgba(0,0,0,0.2);">
-      <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #E2E8F0; padding-bottom: 10px; margin-bottom: 14px;">
-        <h3 style="font-size: 1.1rem; font-weight: 800; color: var(--amc-red); margin: 0;">➕ Tempahan Manual (Kaunter / Panggilan Telefon)</h3>
-        <button type="button" id="closeManualBookingModalBtn" style="background: none; border: none; font-size: 1.25rem; font-weight: 700; cursor: pointer; color: #64748B;">&times;</button>
+    <div class="mb-modal-card" role="dialog" aria-modal="true" aria-labelledby="mbModalTitle">
+      <!-- Branded Modal Header -->
+      <div class="mb-modal-header">
+        <div class="mb-modal-header-left">
+          <div class="mb-modal-icon-badge" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 5v14M5 12h14"></path>
+            </svg>
+          </div>
+          <div>
+            <h3 class="mb-modal-title" id="mbModalTitle">Tempahan Manual</h3>
+            <p class="mb-modal-subtitle">Kaunter Pendaftaran &amp; Panggilan Telefon HQ</p>
+          </div>
+        </div>
+        <button type="button" id="closeManualBookingModalBtn" class="mb-modal-close" aria-label="Tutup">&times;</button>
       </div>
 
-      <form id="manualBookingForm" style="display: flex; flex-direction: column; gap: 10px; font-size: 0.8rem;">
-        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
-          <div>
-            <label style="font-weight: 700; font-size: 0.72rem;">* Nama Pesakit</label>
-            <input type="text" id="mbPatientName" required class="search-bar-box" style="width: 100%; margin-top: 2px;" placeholder="Cth: Siti Aminah">
+      <!-- Form Body -->
+      <form id="manualBookingForm" style="display:flex; flex-direction:column; flex:1; min-height:0;">
+        <div class="mb-modal-body">
+
+          <!-- Section 1: Maklumat Pesakit -->
+          <div class="mb-section">
+            <div class="mb-section-heading">
+              <span class="mb-section-dot"></span>
+              <span>Maklumat Pesakit / Pemanggil</span>
+            </div>
+            <div class="mb-grid-2">
+              <div class="mb-field">
+                <label class="mb-label" for="mbPatientName">Nama Pesakit <span class="mb-req">*</span></label>
+                <input type="text" id="mbPatientName" required class="mb-input" placeholder="Cth: Siti Aminah binti Ali">
+              </div>
+              <div class="mb-field">
+                <label class="mb-label" for="mbPatientPhone">No. Telefon <span class="mb-req">*</span></label>
+                <input type="tel" id="mbPatientPhone" required class="mb-input" placeholder="01X-XXXXXXX" value="013-9147606">
+              </div>
+            </div>
           </div>
-          <div>
-            <label style="font-weight: 700; font-size: 0.72rem;">* No. Telefon</label>
-            <input type="tel" id="mbPatientPhone" required class="search-bar-box" style="width: 100%; margin-top: 2px;" placeholder="01X-XXXXXXX" value="013-9147606">
+
+          <!-- Section 2: Operasi & Pakej -->
+          <div class="mb-section">
+            <div class="mb-section-heading">
+              <span class="mb-section-dot"></span>
+              <span>Cawangan &amp; Pakej Ambulans</span>
+            </div>
+            <div class="mb-grid-2">
+              <div class="mb-field">
+                <label class="mb-label" for="mbHubSelect">Cawangan Berlepas</label>
+                <select id="mbHubSelect" class="mb-select">
+                  <option value="kok_lanas">Kok Lanas HQ</option>
+                  <option value="raub">Cawangan Raub</option>
+                  <option value="machang">Machang</option>
+                  <option value="jeli">Jeli</option>
+                </select>
+              </div>
+              <div class="mb-field">
+                <label class="mb-label" for="mbPackageSelect">Pakej Perkhidmatan</label>
+                <select id="mbPackageSelect" class="mb-select">
+                  <option value="pkg_kecemasan_standard">Kecemasan Standard (RM450)</option>
+                  <option value="pkg_bukan_kecemasan">Bukan Kecemasan (RM250)</option>
+                  <option value="pkg_kecemasan_inhouse">Kecemasan In-House (RM350)</option>
+                  <option value="pkg_kritikal_aed">Kecemasan Kritikal + AED (RM500)</option>
+                </select>
+              </div>
+            </div>
           </div>
+
+          <!-- Section 3: Laluan & Pembayaran -->
+          <div class="mb-section">
+            <div class="mb-section-heading">
+              <span class="mb-section-dot teal"></span>
+              <span>Laluan &amp; Kaedah Pembayaran</span>
+            </div>
+            <div class="mb-field">
+              <label class="mb-label" for="mbOriginInput">Lokasi Pengambilan <span class="mb-req">*</span></label>
+              <input type="text" id="mbOriginInput" required class="mb-input" placeholder="Alamat atau kawasan pengambilan" value="Bandar Kota Bharu">
+            </div>
+            <div class="mb-field">
+              <label class="mb-label" for="mbDestInput">Pusat Perubatan Destinasi <span class="mb-req">*</span></label>
+              <input type="text" id="mbDestInput" required class="mb-input" placeholder="Hospital atau klinik destinasi" value="Hospital Raja Perempuan Zainab II">
+            </div>
+            <div class="mb-grid-2">
+              <div class="mb-field">
+                <label class="mb-label" for="mbDistanceInput">Jarak Anggaran (KM)</label>
+                <input type="number" id="mbDistanceInput" class="mb-input" value="26.3" step="0.1" min="1">
+              </div>
+              <div class="mb-field">
+                <label class="mb-label" for="mbPaymentMethod">Kaedah Bayaran</label>
+                <select id="mbPaymentMethod" class="mb-select">
+                  <option value="cash" selected>Tunai Semasa Ketibaan</option>
+                  <option value="chip">Gerbang CHIP (Pautan Bayaran)</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <!-- Live Estimated Fare Strip -->
+          <div class="mb-fare-strip">
+            <div class="mb-fare-meta">
+              <span class="mb-fare-label">Anggaran Caj Perjalanan</span>
+              <span class="mb-fare-breakdown" id="mbFareBreakdown">Asas RM250.00 + Lebihan jarak RM3.90</span>
+            </div>
+            <span class="mb-fare-total" id="mbFareTotal">RM 253.90</span>
+          </div>
+
         </div>
 
-        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
-          <div>
-            <label style="font-weight: 700; font-size: 0.72rem;">Cawangan Berlepas</label>
-            <select id="mbHubSelect" class="search-bar-box" style="width: 100%; margin-top: 2px;">
-              <option value="kok_lanas">Kok Lanas HQ</option>
-              <option value="raub">Cawangan Raub</option>
-              <option value="machang">Machang</option>
-              <option value="jeli">Jeli</option>
-            </select>
-          </div>
-          <div>
-            <label style="font-weight: 700; font-size: 0.72rem;">Pakej Perkhidmatan</label>
-            <select id="mbPackageSelect" class="search-bar-box" style="width: 100%; margin-top: 2px;">
-              <option value="pkg_kecemasan_standard">Kecemasan Standard (RM250)</option>
-              <option value="pkg_bukan_kecemasan">Bukan Kecemasan (RM250)</option>
-              <option value="pkg_kecemasan_inhouse">Kecemasan In-House (RM350)</option>
-              <option value="pkg_kritikal_aed">Kecemasan Kritikal + AED (RM500)</option>
-            </select>
-          </div>
-        </div>
-
-        <div>
-          <label style="font-weight: 700; font-size: 0.72rem;">* Lokasi Pengambilan</label>
-          <input type="text" id="mbOriginInput" required class="search-bar-box" style="width: 100%; margin-top: 2px;" placeholder="Alamat atau kawasan pengambilan" value="Bandar Kota Bharu">
-        </div>
-
-        <div>
-          <label style="font-weight: 700; font-size: 0.72rem;">* Pusat Perubatan Destinasi</label>
-          <input type="text" id="mbDestInput" required class="search-bar-box" style="width: 100%; margin-top: 2px;" placeholder="Hospital atau klinik destinasi" value="Hospital Raja Perempuan Zainab II">
-        </div>
-
-        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
-          <div>
-            <label style="font-weight: 700; font-size: 0.72rem;">Jarak Anggaran (KM)</label>
-            <input type="number" id="mbDistanceInput" class="search-bar-box" style="width: 100%; margin-top: 2px;" value="26.3" step="0.1" min="1">
-          </div>
-          <div>
-            <label style="font-weight: 700; font-size: 0.72rem;">Kaedah Bayaran</label>
-            <select id="mbPaymentMethod" class="search-bar-box" style="width: 100%; margin-top: 2px;">
-              <option value="cash" selected>Tunai Semasa Ketibaan</option>
-              <option value="chip">Gerbang CHIP (Pautan Bayaran)</option>
-            </select>
-          </div>
-        </div>
-
-        <div style="display: flex; gap: 8px; justify-content: flex-end; margin-top: 10px; border-top: 1px solid #E2E8F0; padding-top: 12px;">
-          <button type="button" id="btnCancelManualBooking" style="background: #F1F5F9; border: 1px solid #CBD5E1; border-radius: 8px; padding: 8px 14px; font-weight: 700; cursor: pointer;">
-            Batal
-          </button>
-          <button type="submit" style="background: var(--amc-red); color: #fff; border: none; border-radius: 8px; padding: 8px 16px; font-weight: 700; cursor: pointer;">
-            ✓ Cipta Tempahan
+        <!-- Sticky Modal Footer -->
+        <div class="mb-modal-footer">
+          <button type="button" id="btnCancelManualBooking" class="mb-btn-cancel">Batal</button>
+          <button type="submit" id="btnSubmitManualBooking" class="mb-btn-submit">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="20 6 9 17 4 12"></polyline>
+            </svg>
+            <span>Cipta Tempahan</span>
           </button>
         </div>
       </form>
@@ -1465,15 +1547,61 @@ function openManualBookingModal(showToast, playSuccessChime) {
 
   modal.style.display = 'flex';
 
-  document.getElementById('closeManualBookingModalBtn')?.addEventListener('click', () => {
+  const closeModal = () => {
     modal.style.display = 'none';
-  });
-  document.getElementById('btnCancelManualBooking')?.addEventListener('click', () => {
-    modal.style.display = 'none';
-  });
+    document.removeEventListener('keydown', onEscClose);
+  };
+  const onEscClose = (evt) => {
+    if (evt.key === 'Escape') closeModal();
+  };
+  document.addEventListener('keydown', onEscClose);
+
+  // Close when clicking backdrop outside card
+  modal.onclick = (evt) => {
+    if (evt.target === modal) closeModal();
+  };
+
+  document.getElementById('closeManualBookingModalBtn')?.addEventListener('click', closeModal);
+  document.getElementById('btnCancelManualBooking')?.addEventListener('click', closeModal);
+
+  // Live fare preview calculator
+  const updateFarePreview = () => {
+    const pkgId = document.getElementById('mbPackageSelect')?.value;
+    const distVal = parseFloat(document.getElementById('mbDistanceInput')?.value || '0') || 0;
+    const pkg = getServicePackageById(pkgId) || SERVICE_PACKAGES[0];
+    const baseFare = Number(pkg.baseFare || 250);
+    const fare = calculateTransportFare(Math.max(distVal, 0), { baseFare });
+    const extraFee = Number(fare.extraDistanceFee || 0);
+    const total = baseFare + extraFee;
+
+    const breakdownEl = document.getElementById('mbFareBreakdown');
+    const totalEl = document.getElementById('mbFareTotal');
+    if (breakdownEl) {
+      breakdownEl.textContent = extraFee > 0
+        ? `Asas RM${baseFare.toFixed(2)} + Lebihan jarak RM${extraFee.toFixed(2)} (${distVal.toFixed(1)} km)`
+        : `Kadar asas pakej RM${baseFare.toFixed(2)} (termasuk ≤ 25 km)`;
+    }
+    if (totalEl) {
+      totalEl.textContent = `RM ${total.toFixed(2)}`;
+    }
+  };
+
+  document.getElementById('mbPackageSelect')?.addEventListener('change', updateFarePreview);
+  document.getElementById('mbDistanceInput')?.addEventListener('input', updateFarePreview);
+  updateFarePreview();
+
+  // Focus first field
+  setTimeout(() => document.getElementById('mbPatientName')?.focus(), 60);
 
   document.getElementById('manualBookingForm')?.addEventListener('submit', async (e) => {
     e.preventDefault();
+    const submitBtn = document.getElementById('btnSubmitManualBooking');
+    const origBtnHtml = submitBtn ? submitBtn.innerHTML : '';
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.innerHTML = '<span>⏳ Menyimpan...</span>';
+    }
+
     const name = document.getElementById('mbPatientName')?.value.trim();
     const phone = document.getElementById('mbPatientPhone')?.value.trim();
     const hubId = document.getElementById('mbHubSelect')?.value;
@@ -1504,11 +1632,15 @@ function openManualBookingModal(showToast, playSuccessChime) {
 
     const res = await createPatientBooking(newBookingData, currentBookings);
     if (res.success) {
-      modal.style.display = 'none';
+      closeModal();
       handleIncomingBooking(res.data, showToast);
       if (playSuccessChime) playSuccessChime();
     } else {
       alert(res.error || 'Gagal mencipta tempahan manual.');
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.innerHTML = origBtnHtml;
+      }
     }
   });
 }

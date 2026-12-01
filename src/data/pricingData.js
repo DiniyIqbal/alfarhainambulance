@@ -1418,7 +1418,7 @@ export const SERVICE_PACKAGES = [
     id: 'emergency_standard',
     legacyId: 'emergency',
     name: 'Kecemasan Standard',
-    baseFare: 250.00,
+    baseFare: 450.00,
     exampleCases: 'Kes kecemasan umum, kemalangan, serangan akut, trauma ringan/sederhana.',
     includedEquipment: [
       'Stretcher',
@@ -1430,7 +1430,7 @@ export const SERVICE_PACKAGES = [
       'Sistem oksigen lengkap'
     ],
     includedStaff: [
-      'Clinic Assistant (CA)'
+      'Medical Assistant (MA) / Nurse'
     ],
     iconType: 'emergency',
     color: '#DC2626'

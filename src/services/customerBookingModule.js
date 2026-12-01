@@ -555,9 +555,16 @@ export function openCustomerBookingDetails(booking) {
     }
   }
 
-  // Patient Info
+  // Patient Info & Clinical Condition
   const patientName = (booking.patient_name || booking.patientName || 'Pesakit AMC').trim();
   const patientPhone = (booking.patient_phone || booking.patientPhone || '—').trim();
+  const patientCond = booking.route_snapshot?.patientCondition || {};
+  const condMobility = patientCond.mobility || booking.patientMobility || '';
+  const condChronic = Array.isArray(patientCond.chronicDiseases)
+    ? patientCond.chronicDiseases
+    : (Array.isArray(booking.chronicDiseases) ? booking.chronicDiseases : []);
+  const condSpecific = (patientCond.specificDisease || booking.specificDisease || '').trim();
+  const hasClinicalCondition = Boolean(condMobility || condChronic.length > 0 || condSpecific);
 
   // Payment status & pay-after-admin-approval gating
   const payStatus = (booking.payment_status || booking.paymentStatus || 'unpaid').toLowerCase();
@@ -626,6 +633,15 @@ export function openCustomerBookingDetails(booking) {
         <span style="font-size:0.68rem; font-weight:700; color:#64748B;">PESAKIT / WARIS</span>
         <div style="font-weight:700; color:#0F172A;">${escapeHtml(patientName)} <span style="font-weight:500; color:#475569;">(${escapeHtml(patientPhone)})</span></div>
       </div>
+
+      ${hasClinicalCondition ? `
+        <div style="margin-bottom:8px; padding:8px 10px; background:#FFF9FA; border:1px solid #FECDD3; border-radius:8px;">
+          <span style="font-size:0.66rem; font-weight:800; color:#BE123C; display:block; margin-bottom:4px;">MOBILITI &amp; KEADAAN KESIHATAN</span>
+          ${condMobility ? `<div style="font-size:0.74rem; color:#0F172A; margin-bottom:2px;"><b>Mobiliti:</b> ${escapeHtml(condMobility)}</div>` : ''}
+          ${condChronic.length > 0 ? `<div style="font-size:0.74rem; color:#0F172A; margin-bottom:2px;"><b>Penyakit Kronik:</b> ${escapeHtml(condChronic.join(', '))}</div>` : ''}
+          ${condSpecific ? `<div style="font-size:0.73rem; color:#334155;"><b>Keadaan Khusus:</b> ${escapeHtml(condSpecific)}</div>` : ''}
+        </div>
+      ` : ''}
 
       <div style="margin-bottom:8px;">
         <span style="font-size:0.68rem; font-weight:700; color:#64748B;">LOKASI PENGAMBILAN (${escapeHtml(booking.pickup_category || 'Rumah / Kediaman')})</span>

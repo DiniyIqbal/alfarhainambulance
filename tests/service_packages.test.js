@@ -42,11 +42,11 @@ test('Four service packages defined', () => {
   ]);
 });
 
-// Test 2: Package A: Kecemasan Standard — RM250
+// Test 2: Package A: Kecemasan Standard — RM450
 test('Package A: Kecemasan Standard specifications', () => {
   const pkgA = getServicePackageById('emergency_standard');
   assert.strictEqual(pkgA.name, 'Kecemasan Standard');
-  assert.strictEqual(pkgA.baseFare, 250);
+  assert.strictEqual(pkgA.baseFare, 450);
   assert.ok(pkgA.exampleCases.includes('Kes kecemasan umum'));
   assert.deepStrictEqual(pkgA.includedEquipment, [
     'Stretcher',
@@ -57,7 +57,7 @@ test('Package A: Kecemasan Standard specifications', () => {
     'Upper & Lower limb immobilizer set',
     'Sistem oksigen lengkap'
   ]);
-  assert.deepStrictEqual(pkgA.includedStaff, ['Clinic Assistant (CA)']);
+  assert.deepStrictEqual(pkgA.includedStaff, ['Medical Assistant (MA) / Nurse']);
 });
 
 // Test 3: Package B: Bukan Kecemasan — RM250 (Staff omitted completely)
@@ -111,7 +111,7 @@ test('Quotation bundles included items without extra charges', () => {
     distanceKm: 20.0,
     packageId: 'emergency_standard'
   });
-  assert.strictEqual(quoteA.grandTotal, 250.00);
+  assert.strictEqual(quoteA.grandTotal, 450.00);
   assert.strictEqual(quoteA.staffFee, 0.00);
   assert.strictEqual(quoteA.equipmentTotal, 0.00);
 
@@ -135,10 +135,10 @@ test('Distance charges applied accurately above 25 km threshold', () => {
     distanceKm: 26.3,
     packageId: 'emergency_standard'
   });
-  assert.strictEqual(quoteA.transport.baseFare, 250.00);
+  assert.strictEqual(quoteA.transport.baseFare, 450.00);
   assert.strictEqual(quoteA.transport.extraKm, 1.3);
   assert.strictEqual(quoteA.transport.extraDistanceFee, 3.90);
-  assert.strictEqual(quoteA.grandTotal, 253.90);
+  assert.strictEqual(quoteA.grandTotal, 453.90);
 
   const quoteD = calculateBookingQuotation({
     distanceKm: 26.3,

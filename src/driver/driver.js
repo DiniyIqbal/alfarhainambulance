@@ -34,22 +34,22 @@ const state = {
   isPartnerDriver: false,
   partnerCompanyId: 'pcomp_medicare_kb',
   partnerCompanyName: 'MediCare Ambulance Services Sdn. Bhd.',
-  partnerOfferId: 'ptrip_demo_01',
+  partnerOfferId: null,
   partnerCashAuthorized: true,
   activeMission: {
-    code: 'AMC-1043',
-    patientName: 'Pesakit 01',
-    mobility: 'Kerusi roda',
-    pickupLocation: 'Kota Bharu, Kelantan',
-    destLocation: 'Hospital Raja Perempuan Zainab II (HRPZ II)',
+    code: 'TIADA TUGASAN',
+    patientName: 'Tiada pesakit buat masa ini',
+    mobility: '—',
+    pickupLocation: 'Menunggu agihan tugasan daripada HQ',
+    destLocation: '—',
     ambulancePlate: 'VPQ 7606',
     branch: 'Kok Lanas HQ',
-    driverName: 'Pemandu 01 (Abe Di)',
-    crewName: 'Krew 02',
-    odometerStart: 124580,
-    odometerEnd: 124607,
-    recordedDistance: 27,
-    status: 'Menunggu penerimaan'
+    driverName: 'Abe Di / Syalihan',
+    crewName: 'Krew Bertugas',
+    odometerStart: 0,
+    odometerEnd: 0,
+    recordedDistance: 0,
+    status: 'Sedia menerima tugasan'
   },
   checklist: {
     vehicle: true,
@@ -82,8 +82,16 @@ document.addEventListener('DOMContentLoaded', async () => {
 // =====================================================================
 // 1. AUTH & ROLE GATEKEEPER (INTERNAL & PARTNER DRIVER)
 // =====================================================================
-function applyDriverModeUI(isPartner) {
+function applyDriverModeUI(isPartner, user = null) {
   state.isPartnerDriver = Boolean(isPartner);
+
+  const meta = user?.user_metadata || {};
+  const access = user?.app_access || {};
+  const actualEmail = user?.email || (isPartner ? 'pemandu.medicare@gmail.com' : 'pemandu.demo@gmail.com');
+  const actualName = meta.full_name || meta.name || access.full_name || (isPartner ? 'Mohd Hafizuddin bin Razak' : 'Abe Di / Syalihan');
+  const actualPlate = meta.ambulance_plate || access.ambulance_plate || (isPartner ? 'DDU 8892' : 'VPQ 7606');
+  const rawBranch = meta.branch || access.branch_id || 'kok_lanas';
+  const branchLabel = rawBranch === 'raub' ? 'Cawangan Raub' : (rawBranch === 'jeli' ? 'Cawangan Jeli' : (rawBranch === 'machang' ? 'Cawangan Machang' : 'Kok Lanas HQ'));
 
   const driverEmailEl = document.getElementById('driverEmailBadge');
   const driverNameEl = document.getElementById('driverProfileName');
@@ -99,27 +107,27 @@ function applyDriverModeUI(isPartner) {
 
   if (state.isPartnerDriver) {
     const pState = getPartnerState();
-    const assignedOffer = (pState.trip_offers || []).find(o => o.partner_company_id === 'pcomp_medicare_kb') || pState.trip_offers?.[0];
-    state.partnerOfferId = assignedOffer?.id || 'ptrip_demo_01';
+    const assignedOffer = (pState.trip_offers || []).find(o => o.partner_company_id === 'pcomp_medicare_kb') || pState.trip_offers?.[0] || null;
+    state.partnerOfferId = assignedOffer?.id || null;
     state.partnerCashAuthorized = assignedOffer ? (assignedOffer.collection_channel === 'cash_collected_partner' || true) : true;
 
     state.activeMission = {
       ...state.activeMission,
-      code: assignedOffer?.invoice_number || 'AMC-RKN-5001',
-      patientName: assignedOffer?.patient_name || 'Pn. Siti Aminah binti Mahmood',
-      mobility: 'Katil + Oksigen',
-      pickupLocation: assignedOffer?.pickup_full_address || 'Wakaf Che Yeh, Kota Bharu',
-      destLocation: assignedOffer?.dropoff_full_address || 'HUSM Kubang Kerian',
+      code: assignedOffer?.invoice_number || 'TIADA TUGASAN',
+      patientName: assignedOffer?.patient_name || 'Tiada pesakit buat masa ini',
+      mobility: assignedOffer ? 'Katil + Oksigen' : '—',
+      pickupLocation: assignedOffer?.pickup_full_address || 'Menunggu tawaran tugasan daripada HQ',
+      destLocation: assignedOffer?.dropoff_full_address || '—',
       ambulancePlate: assignedOffer?.assigned_plate || 'DDU 8892',
       branch: 'MediCare Ambulance (Kota Bharu)',
       driverName: 'Mohd Hafizuddin bin Razak',
       crewName: 'Krew Rakan MediCare'
     };
 
-    if (driverEmailEl) driverEmailEl.textContent = 'pemandu.medicare@gmail.com';
-    if (driverNameEl) driverNameEl.textContent = 'Mohd Hafizuddin bin Razak';
+    if (driverEmailEl) driverEmailEl.textContent = actualEmail;
+    if (driverNameEl) driverNameEl.textContent = actualName;
     if (roleLabelEl) roleLabelEl.textContent = 'Pemandu Rakan Ambulans Diluluskan HQ';
-    if (plateEl) plateEl.textContent = state.activeMission.ambulancePlate;
+    if (plateEl) plateEl.textContent = state.activeMission.ambulancePlate || actualPlate;
     if (vehicleTypeEl) vehicleTypeEl.textContent = 'Ambulans Kelas B (ALS)';
     if (hubTextEl) hubTextEl.textContent = 'MediCare Ambulance Services Sdn. Bhd.';
     if (companyTagEl) companyTagEl.textContent = 'Rakan Ambulans Rasmi AFAMS';
@@ -128,28 +136,29 @@ function applyDriverModeUI(isPartner) {
     if (cashInput && assignedOffer?.agreed_price_cents) {
       cashInput.value = (assignedOffer.agreed_price_cents / 100).toFixed(2);
     } else if (cashInput) {
-      cashInput.value = '500.00';
+      cashInput.value = '0.00';
     }
     if (btnToggleMode) btnToggleMode.textContent = 'Tukar ke Pemandu Dalaman ›';
   } else {
     state.activeMission = {
       ...state.activeMission,
-      code: 'AMC-1043',
-      patientName: 'Pesakit 01',
-      mobility: 'Kerusi roda',
-      pickupLocation: 'Kota Bharu, Kelantan',
-      destLocation: 'Hospital Raja Perempuan Zainab II (HRPZ II)',
-      ambulancePlate: 'VPQ 7606',
-      branch: 'Kok Lanas HQ',
-      driverName: 'Pemandu 01 (Abe Di)'
+      code: 'TIADA TUGASAN',
+      patientName: 'Tiada pesakit buat masa ini',
+      mobility: '—',
+      pickupLocation: 'Menunggu agihan tugasan daripada HQ',
+      destLocation: '—',
+      ambulancePlate: actualPlate,
+      branch: branchLabel,
+      driverName: actualName,
+      status: 'Sedia menerima tugasan'
     };
 
-    if (driverEmailEl) driverEmailEl.textContent = 'diniy-driver@gmail.com';
-    if (driverNameEl) driverNameEl.textContent = 'Abe Di (Pemandu EMT)';
+    if (driverEmailEl) driverEmailEl.textContent = actualEmail;
+    if (driverNameEl) driverNameEl.textContent = actualName;
     if (roleLabelEl) roleLabelEl.textContent = 'Pemandu EMT Bertugas (Armada Dalaman)';
-    if (plateEl) plateEl.textContent = 'VPQ 7606';
+    if (plateEl) plateEl.textContent = actualPlate;
     if (vehicleTypeEl) vehicleTypeEl.textContent = 'Toyota Hiace High-Roof';
-    if (hubTextEl) hubTextEl.textContent = 'Kok Lanas HQ';
+    if (hubTextEl) hubTextEl.textContent = branchLabel;
     if (companyTagEl) companyTagEl.textContent = 'Poliklinik Al-Farhain';
     if (partnerBanner) partnerBanner.style.display = 'none';
     if (cashCard) cashCard.style.display = 'none';
@@ -171,9 +180,9 @@ async function enforceDriverRole() {
 
   if (user) {
     const isPartner = role === 'partner_driver' || (DEMO_MODE && (user.email || '').toLowerCase().includes('medicare'));
-    applyDriverModeUI(isPartner);
+    applyDriverModeUI(isPartner, user);
   } else {
-    applyDriverModeUI(false);
+    applyDriverModeUI(false, null);
   }
   return true;
 }

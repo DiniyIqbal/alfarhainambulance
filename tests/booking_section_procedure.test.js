@@ -60,14 +60,14 @@ async function runTests() {
   test('1. Regular Trip: Calculates transport fare and freezes snapshots', async () => {
     const quote = calculateBookingQuotation({
       distanceKm: 28.5,
-      servicePackage: SERVICE_PACKAGES[0], // Kecemasan Standard (RM250)
+      servicePackage: SERVICE_PACKAGES[0], // Kecemasan Standard (RM450)
       isEventStandby: false
     });
 
-    assert.strictEqual(quote.transport.baseFare, 250);
+    assert.strictEqual(quote.transport.baseFare, 450);
     assert.strictEqual(quote.transport.extraKm, 3.5);
     assert.strictEqual(quote.transport.extraDistanceFee, 10.50);
-    assert.strictEqual(quote.grandTotal, 260.50);
+    assert.strictEqual(quote.grandTotal, 460.50);
 
     const payload = {
       invoiceNumber: 'AMC-20261115-1001',
@@ -92,10 +92,10 @@ async function runTests() {
     assert.strictEqual(result.data.booking_status, 'pending_approval');
     assert.strictEqual(result.data.assignment_status, 'unassigned');
     assert.strictEqual(result.data.trip_status, 'not_started');
-    assert.strictEqual(result.data.total_fare, 260.50);
-    assert.strictEqual(result.data.pricing_snapshot.baseFare, 250);
+    assert.strictEqual(result.data.total_fare, 460.50);
+    assert.strictEqual(result.data.pricing_snapshot.baseFare, 450);
     assert.strictEqual(result.data.pricing_snapshot.extraKmCost, 10.50);
-    assert.strictEqual(result.data.pricing_snapshot.totalFare, 260.50);
+    assert.strictEqual(result.data.pricing_snapshot.totalFare, 460.50);
     assert.strictEqual(result.data.package_snapshot.name, 'Kecemasan Standard');
   });
 

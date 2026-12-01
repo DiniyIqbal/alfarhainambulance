@@ -69,7 +69,11 @@ import {
   subscribeToUnifiedSync,
   updateBookingStatusInSupabase,
   fetchActiveMissionForDriver,
-  fetchPatientBookingsFromSupabase
+  fetchPatientBookingsFromSupabase,
+  signUpUser,
+  signInUser,
+  resolveUserRole,
+  toBookingRow
 } from '../src/services/supabaseClient.js';
 
 async function runSuite() {
@@ -318,6 +322,79 @@ async function runSuite() {
     const inPatient = patientBookings.find(b => b.invoice_number === 'AMC-SYNC-9003');
     assert.ok(inPatient, 'Patient Portal did not receive payment request sync');
     assert.strictEqual(inPatient.payment_requested, true);
+  });
+
+  await test('7. Driver Account Signup & SignIn: Registers new driver account, preserves driver role & profile on login', async () => {
+    const signUpRes = await signUpUser('pemandu.baru@alfarhain.my', 'PassDriver123!', {
+      full_name: 'Amirul Hakim bin Zainal',
+      phone: '014-7788990',
+      ic_number: '950412-03-5119',
+      role: 'driver',
+      role_label: 'Pemandu EMT Bertugas',
+      branch: 'raub',
+      ambulance_plate: 'DFG 7606'
+    });
+    assert.strictEqual(signUpRes.success, true);
+    assert.ok(signUpRes.user);
+    assert.strictEqual(
+      resolveUserRole(signUpRes.user.email, signUpRes.user.user_metadata, signUpRes.user.app_access),
+      'driver'
+    );
+
+    const signInRes = await signInUser('pemandu.baru@alfarhain.my', 'PassDriver123!');
+    assert.strictEqual(signInRes.success, true);
+    assert.strictEqual(signInRes.user.user_metadata.full_name, 'Amirul Hakim bin Zainal');
+    assert.strictEqual(signInRes.user.user_metadata.ambulance_plate, 'DFG 7606');
+    assert.strictEqual(
+      resolveUserRole(signInRes.user.email, signInRes.user.user_metadata, signInRes.user.app_access),
+      'driver'
+    );
+  });
+
+  await test('8. Mobility Chronic & Specific Disease Persistence: Persists in route_snapshot, patient_notes, and syncs to Admin & Patient portals', async () => {
+    const resCreate = await createPatientBooking({
+      invoiceNumber: 'AMC-SYNC-9004',
+      hubId: 'kok_lanas',
+      originName: 'Tumpat, Kelantan',
+      destinationName: 'HRPZ II',
+      pickupCoords: [6.1978, 102.1691],
+      distanceKm: 22.0,
+      packageId: 'pkg_kecemasan_standard',
+      patientName: 'Haji Ismail',
+      patientPhone: '013-7778899',
+      patientEmail: 'ismail@alfarhain.my',
+      patientMobility: 'Stretcher',
+      chronicDiseases: ['Strok / Lumpuh', 'Darah Tinggi (Hipertensi)'],
+      specificDisease: 'Perlu oksigen 3L/min'
+    });
+
+    assert.strictEqual(resCreate.success, true);
+    assert.deepStrictEqual(resCreate.data.route_snapshot.patientCondition, {
+      mobility: 'Stretcher',
+      chronicDiseases: ['Strok / Lumpuh', 'Darah Tinggi (Hipertensi)'],
+      specificDisease: 'Perlu oksigen 3L/min'
+    });
+    assert.ok(resCreate.data.patient_notes.includes('Mobiliti: Stretcher'));
+    assert.ok(resCreate.data.patient_notes.includes('Strok / Lumpuh'));
+    assert.ok(resCreate.data.patient_notes.includes('Perlu oksigen 3L/min'));
+
+    // toBookingRow strips camelCase keys and retains route_snapshot JSONB + patient_notes TEXT
+    const sqlRow = toBookingRow(resCreate.data);
+    assert.strictEqual(sqlRow.patientMobility, undefined);
+    assert.strictEqual(sqlRow.chronicDiseases, undefined);
+    assert.strictEqual(sqlRow.specificDisease, undefined);
+    assert.deepStrictEqual(sqlRow.route_snapshot.patientCondition, resCreate.data.route_snapshot.patientCondition);
+
+    // Verify synced to Admin Portal
+    const inAdmin = adminBookings.find(b => b.invoice_number === 'AMC-SYNC-9004');
+    assert.ok(inAdmin, 'Admin Portal did not receive clinical mobility booking');
+    assert.strictEqual(inAdmin.route_snapshot.patientCondition.mobility, 'Stretcher');
+
+    // Verify synced to Patient Portal
+    const patientFetched = await fetchPatientBookingsFromSupabase({ email: 'ismail@alfarhain.my' });
+    const inPatient = patientFetched.find(b => b.invoice_number === 'AMC-SYNC-9004');
+    assert.ok(inPatient, 'Patient Portal did not receive clinical mobility booking');
+    assert.strictEqual(inPatient.route_snapshot.patientCondition.specificDisease, 'Perlu oksigen 3L/min');
   });
 
   unsubAdmin();

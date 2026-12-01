@@ -212,8 +212,8 @@ VALUES
         'emergency_standard',
         'Kecemasan Standard',
         'Kes kecemasan umum, kemalangan, serangan akut, trauma ringan/sederhana.',
-        250.00,
-        25000,
+        450.00,
+        45000,
         'Active',
         1
     ),
@@ -259,7 +259,7 @@ BEGIN
     SELECT id INTO pkg_inh_id FROM public.service_packages WHERE code = 'emergency_inhouse';
     SELECT id INTO pkg_aed_id FROM public.service_packages WHERE code = 'aed_critical';
 
-    -- Package A: Kecemasan Standard (7 alatan, 1 staf CA)
+    -- Package A: Kecemasan Standard (7 alatan, 1 staf MA / Nurse)
     IF pkg_std_id IS NOT NULL THEN
         INSERT INTO public.service_package_equipment (package_id, equipment_id, display_order)
         SELECT pkg_std_id, id, row_number() OVER ()
@@ -270,7 +270,7 @@ BEGIN
         INSERT INTO public.service_package_staff_roles (package_id, role_id, display_order)
         SELECT pkg_std_id, id, 1
         FROM public.service_staff_roles
-        WHERE code = 'ca'
+        WHERE code = 'ma_nurse'
         ON CONFLICT DO NOTHING;
     END IF;
 
