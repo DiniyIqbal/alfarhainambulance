@@ -73,12 +73,14 @@ body.driver-body {
 .driver-app-shell {
   width: 100%;
   max-width: 440px;
-  min-height: 100vh;
+  height: 100vh;
+  height: -webkit-fill-available;
+  height: 100dvh;
   background-color: var(--driver-bg-page);
   position: relative;
   display: flex;
   flex-direction: column;
-  overflow-x: hidden;
+  overflow: hidden;
   box-shadow: 0 0 30px rgba(0, 0, 0, 0.12);
 }
 
@@ -302,12 +304,14 @@ body.driver-body {
    ===================================================================== */
 .driver-content-container {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 12px 14px 90px;
+  padding: 12px 14px 28px;
   display: flex;
   flex-direction: column;
   gap: 12px;
+  -webkit-overflow-scrolling: touch;
 }
 
 /* Screen View Toggling */
@@ -890,17 +894,17 @@ body.driver-body {
    BOTTOM NAVIGATION DOCK (UTAMA, TUGASAN (1), REKOD, PROFIL)
    ===================================================================== */
 .driver-bottom-dock {
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  height: 64px;
+  position: relative;
+  bottom: auto;
+  flex-shrink: 0;
+  width: 100%;
+  height: calc(64px + env(safe-area-inset-bottom, 0px));
+  padding: 0 6px env(safe-area-inset-bottom, 0px);
   background-color: var(--driver-bg-card);
   border-top: 1px solid var(--driver-border);
   display: flex;
   align-items: center;
   justify-content: space-around;
-  padding: 0 6px;
   box-shadow: var(--driver-shadow-dock);
   z-index: 90;
 }

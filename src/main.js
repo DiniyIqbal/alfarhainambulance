@@ -656,6 +656,65 @@ function initModeSegmentedSwitch() {
 /* =========================================================================
    7. DISPATCH 5-STEP TRACKER CONTROLLER
    ========================================================================= */
+function validateStep1BeforeNext() {
+  const banner = document.getElementById('step1ValidationBanner');
+  const showErr = (msg, targetId, focusableId = targetId) => {
+    if (banner) {
+      banner.textContent = `⚠️ ${msg}`;
+      banner.style.display = 'block';
+    } else {
+      alert(msg);
+    }
+    const scrollTarget = document.getElementById(targetId);
+    if (scrollTarget) scrollTarget.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    const focusEl = document.getElementById(focusableId || targetId);
+    if (focusEl && typeof focusEl.focus === 'function') focusEl.focus({ preventScroll: true });
+    return false;
+  };
+
+  if (banner) banner.style.display = 'none';
+
+  const patientNameVal = (state.patientInfo?.name || '').trim();
+  const patientPhoneVal = (state.patientInfo?.phone || '').trim();
+  const patientAgeVal = Number(state.patientInfo?.age);
+
+  if (!patientNameVal) return showErr('Sila lengkapkan nama penuh pesakit.', 'patientNameInput');
+  if (patientPhoneVal.replace(/\D/g, '').length < 9) {
+    return showErr('Sila masukkan nombor telefon yang sah supaya krew boleh menghubungi anda.', 'patientPhoneInput');
+  }
+  if (!(patientAgeVal >= 1 && patientAgeVal <= 120)) {
+    return showErr('Sila masukkan umur pesakit antara 1 hingga 120 tahun.', 'patientAgeInput');
+  }
+  if (!state.patientInfo?.gender) return showErr('Sila pilih jantina pesakit.', 'patientGenderSelect');
+  if (!state.patientInfo?.mobility) {
+    return showErr('Sila pilih status mobiliti pesakit (Walking, Wheelchair atau Stretcher).', 'mobilityPillsContainer', '');
+  }
+  if (
+    (state.patientInfo.mobility === 'Wheelchair' || state.patientInfo.mobility === 'Stretcher') &&
+    (!state.patientInfo.chronicDiseases || state.patientInfo.chronicDiseases.length === 0) &&
+    !(state.patientInfo.specificDisease || '').trim()
+  ) {
+    return showErr(
+      'Untuk pesakit Wheelchair / Stretcher, sila pilih penyakit kronik (atau "Tiada Penyakit Kronik") atau nyatakan keadaan khusus pesakit.',
+      'mobilityConditionSlidePanel',
+      'specificDiseaseInput'
+    );
+  }
+  if (state.bookingType === 'event_standby' && !(state.standbyEventName || '').trim()) {
+    return showErr('Sila masukkan nama acara untuk tempahan standby.', 'standbyEventNameInput');
+  }
+  if (state.scheduleType === 'scheduled') {
+    if (!state.scheduledDateTime) {
+      return showErr('Sila pilih tarikh dan masa jadual pengambilan.', 'customerScheduledDateTime');
+    }
+    const schedTime = new Date(state.scheduledDateTime).getTime();
+    if (isNaN(schedTime) || schedTime < Date.now() - (5 * 60 * 1000)) {
+      return showErr('Masa jadual perjalanan tidak boleh pada waktu lampau.', 'customerScheduledDateTime');
+    }
+  }
+  return true;
+}
+
 function initDispatchStepper() {
   const nodeButtons = document.querySelectorAll('.stepper-node-item');
   const btnContinue1 = document.getElementById('btnContinueToCategory');
@@ -663,12 +722,14 @@ function initDispatchStepper() {
   nodeButtons.forEach(btn => {
     btn.addEventListener('click', () => {
       const step = parseInt(btn.dataset.step, 10);
+      if (step > 1 && state.calcStep === 1 && !validateStep1BeforeNext()) return;
       switchCalcStep(step);
     });
   });
 
   if (btnContinue1) {
     btnContinue1.addEventListener('click', () => {
+      if (!validateStep1BeforeNext()) return;
       playClickSound();
       switchCalcStep(2);
     });

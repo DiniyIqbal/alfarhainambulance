@@ -35,17 +35,17 @@
   --border-card: #E5E7EB;
   --border-focus: #C61E2F;
 
-  /* Badges & Status */
+  /* Badges & Status (WCAG AA >= 4.5:1) */
   --badge-pink-bg: #FFF0F2;
-  --badge-pink-txt: #C61E2F;
+  --badge-pink-txt: #B91C2C;
   --badge-green-bg: #D1FAE5;
-  --badge-green-txt: #059669;
+  --badge-green-txt: #065F46;
   --badge-amber-bg: #FEF3C7;
-  --badge-amber-txt: #D97706;
+  --badge-amber-txt: #92400E;
   --badge-slate-bg: #F1F5F9;
-  --badge-slate-txt: #64748B;
+  --badge-slate-txt: #334155;
   --badge-cyan-bg: #E0F2FE;
-  --badge-cyan-txt: #0284C7;
+  --badge-cyan-txt: #075985;
 
   /* Fonts */
   --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
@@ -63,19 +63,19 @@
 }
 
 /* -------------------------------------------------------------------------
-   DARK MODE THEME OVERRIDES (TOGGLED VIA SETTINGS)
+   DARK MODE THEME OVERRIDES (UNIFIED SLATE & CRIMSON)
    ------------------------------------------------------------------------- */
 body[data-theme="dark"] {
-  --bg-app: #0D1717;
-  --bg-sidebar: #071010;
-  --bg-sidebar-active: #162E2D;
-  --bg-card: #132222;
-  --bg-surface: #132222;
-  --bg-input: #1A2E2D;
-  --text-main: #E6F3F2;
-  --text-label: #8BA3A0;
-  --border-subtle: #1E3332;
-  --border-card: #203837;
+  --bg-app: #0F172A;
+  --bg-sidebar: #0B1120;
+  --bg-sidebar-active: #C61E2F;
+  --bg-card: #1E293B;
+  --bg-surface: #1E293B;
+  --bg-input: #0F172A;
+  --text-main: #F1F5F9;
+  --text-label: #94A3B8;
+  --border-subtle: #334155;
+  --border-card: #334155;
   --shadow-card: 0 4px 12px rgba(0, 0, 0, 0.4);
 }
 
@@ -671,11 +671,11 @@ body {
 }
 
 .nav-group-label {
-  font-size: 0.65rem;
+  font-size: 0.72rem;
   font-weight: 800;
-  color: #94A3B8;
-  letter-spacing: 0.8px;
-  padding: 4px 10px 8px 10px;
+  color: #475569;
+  letter-spacing: 0.7px;
+  padding: 6px 10px 6px 10px;
   text-transform: uppercase;
 }
 
@@ -3394,6 +3394,16 @@ body {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+.modal-header-banner.is-crimson h2,
+.modal-header-banner[style*="color:#fff"] h2,
+.modal-header-banner[style*="color: #fff"] h2 {
+  color: #FFFFFF !important;
+}
+
+.modal-header-banner.is-crimson .modal-close-btn {
+  color: #FFFFFF !important;
 }
 
 .modal-close-btn {

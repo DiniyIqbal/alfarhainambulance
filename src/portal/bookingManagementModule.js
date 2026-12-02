@@ -657,6 +657,22 @@ export function renderBookingDetailDrawer(booking) {
       </div>
     </div>
 
+    <!-- Pinned Clinical & Route Context Strip (Visible across all Drawer Tabs) -->
+    <div style="padding: 9px 18px; background: #FFF9FA; border-bottom: 1px solid #FECDD3; display: flex; flex-direction: column; gap: 4px; font-size: 0.74rem;">
+      <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
+        <span style="font-weight: 800; color: #0F172A;">👤 ${escapeHtml(booking.patient_name || 'Pesakit AMC')}</span>
+        ${condMobility ? `<span style="background: #FFE4E6; color: #9F1239; font-weight: 800; padding: 2px 8px; border-radius: 999px; font-size: 0.68rem;">♿ ${escapeHtml(condMobility)}</span>` : ''}
+      </div>
+      <div style="color: #475569; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${escapeHtml(originName)} → ${escapeHtml(destName)}">
+        📍 ${escapeHtml(originName)} → ${escapeHtml(destName)} (<b>${Number(booking.distance_km || 25).toFixed(1)} km</b>)
+      </div>
+      ${(condChronic.length > 0 || condSpecific) ? `
+        <div style="color: #9F1239; font-weight: 600; font-size: 0.71rem;">
+          🩺 ${escapeHtml([...condChronic, condSpecific ? `Khusus: ${condSpecific}` : ''].filter(Boolean).join(' · '))}
+        </div>
+      ` : ''}
+    </div>
+
     <!-- 3. Drawer Segmented Navigation Tabs -->
     <nav class="booking-drawer-tabs-nav" aria-label="Pilihan Butiran">
       <button type="button" class="drawer-tab-btn ${currentDrawerTab === 'tindakan' ? 'active' : ''}" data-target-tab="tindakan">

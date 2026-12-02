@@ -605,24 +605,24 @@
             </div>
           </div>
 
-          <!-- Progress Bar (4 of 4 checked) -->
+          <!-- Progress Bar (0 of 4 checked until verified by driver) -->
           <div style="display:flex;flex-direction:column;gap:6px;margin-top:4px;">
             <div style="display:flex;align-items:center;justify-content:space-between;font-size:0.78rem;font-weight:800;color:var(--driver-text-heading);">
               <span style="display:flex;align-items:center;gap:6px;">
-                <span style="color:var(--driver-green);">✅</span>
-                <span id="preTripProgressText">4 daripada 4 disemak</span>
+                <span id="preTripProgressIcon" style="color:var(--driver-amber);">⚠️</span>
+                <span id="preTripProgressText">0 daripada 4 disemak</span>
               </span>
-              <span style="color:var(--driver-green);">100%</span>
+              <span id="preTripProgressPct" style="color:var(--driver-red);">0%</span>
             </div>
             <div style="width:100%;height:6px;background:#E2E8F0;border-radius:999px;overflow:hidden;">
-              <div id="preTripProgressBar" style="width:100%;height:100%;background:#10B981;transition:width 0.3s ease;"></div>
+              <div id="preTripProgressBar" style="width:0%;height:100%;background:#10B981;transition:width 0.3s ease;"></div>
             </div>
           </div>
         </div>
 
-        <!-- Interactive 4-Item Checklist -->
+        <!-- Interactive 4-Item Checklist (Unchecked by default for clinical safety) -->
         <div class="driver-check-list" id="screen03Checklist">
-          <div class="driver-check-item checked">
+          <div class="driver-check-item" tabindex="0" role="checkbox" aria-checked="false">
             <div class="driver-check-left">
               <div class="driver-check-icon">✓</div>
               <div class="driver-check-text-group">
@@ -633,7 +633,7 @@
             <span class="driver-check-arrow">›</span>
           </div>
 
-          <div class="driver-check-item checked">
+          <div class="driver-check-item" tabindex="0" role="checkbox" aria-checked="false">
             <div class="driver-check-left">
               <div class="driver-check-icon">✓</div>
               <div class="driver-check-text-group">
@@ -644,7 +644,7 @@
             <span class="driver-check-arrow">›</span>
           </div>
 
-          <div class="driver-check-item checked">
+          <div class="driver-check-item" tabindex="0" role="checkbox" aria-checked="false">
             <div class="driver-check-left">
               <div class="driver-check-icon">✓</div>
               <div class="driver-check-text-group">
@@ -655,12 +655,12 @@
             <span class="driver-check-arrow">›</span>
           </div>
 
-          <div class="driver-check-item checked">
+          <div class="driver-check-item" tabindex="0" role="checkbox" aria-checked="false">
             <div class="driver-check-left">
               <div class="driver-check-icon">✓</div>
               <div class="driver-check-text-group">
                 <span class="driver-check-title">👥 Krew bersedia</span>
-                <span class="driver-check-desc">Pemandu 01 dan Krew 02</span>
+                <span class="driver-check-desc">Pemandu dan krew bertugas sedia</span>
               </div>
             </div>
             <span class="driver-check-arrow">›</span>
@@ -1310,8 +1310,8 @@
             <span class="driver-card-sub">Pastikan semua item disemak sebelum menerima tugasan baharu.</span>
           </div>
 
-          <div class="driver-check-list" style="margin-top:6px;">
-            <div class="driver-check-item checked">
+          <div class="driver-check-list" id="screen08Checklist" style="margin-top:6px;">
+            <div class="driver-check-item" tabindex="0" role="checkbox" aria-checked="false">
               <div class="driver-check-left">
                 <div class="driver-check-icon">✓</div>
                 <div class="driver-check-text-group">
@@ -1321,7 +1321,7 @@
               </div>
             </div>
 
-            <div class="driver-check-item checked">
+            <div class="driver-check-item" tabindex="0" role="checkbox" aria-checked="false">
               <div class="driver-check-left">
                 <div class="driver-check-icon">✓</div>
                 <div class="driver-check-text-group">
@@ -1331,7 +1331,7 @@
               </div>
             </div>
 
-            <div class="driver-check-item checked">
+            <div class="driver-check-item" tabindex="0" role="checkbox" aria-checked="false">
               <div class="driver-check-left">
                 <div class="driver-check-icon">✓</div>
                 <div class="driver-check-text-group">

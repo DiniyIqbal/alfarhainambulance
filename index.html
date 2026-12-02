@@ -53,6 +53,16 @@
             </button>
           </div>
 
+          <!-- 1-Tap 24-Hour Emergency Hotline Card -->
+          <a href="tel:0139147606" class="auth-emergency-hotline-bar" aria-label="Panggilan kecemasan 24 jam 013-914 7606">
+            <span class="hotline-pulse-icon" aria-hidden="true">🚨</span>
+            <span class="hotline-texts">
+              <strong>Kecemasan Segera? Hubungi 24 Jam</strong>
+              <span>Talian Pantas Ambulans: <b>013-914 7606</b></span>
+            </span>
+            <span class="hotline-cta-pill">Panggil</span>
+          </a>
+
           <form id="formUserLogin" class="auth-form-fields">
             <div class="auth-field-group">
               <label class="auth-field-label" for="userLoginEmail">E-mel</label>
@@ -584,42 +594,25 @@
 
           <!-- User Profile & Log Out Dropdown Pill -->
           <div class="header-font-wrapper" style="position:relative;">
-            <button type="button" class="header-font-pill" id="fontSizeToggleBtn" title="Profil Pengguna & Log Keluar">
-              <span class="font-a-badge" id="headerProfileBadge">A</span>
-              <svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor">
+            <button type="button" class="header-font-pill" id="fontSizeToggleBtn" title="Profil Pengguna &amp; Log Keluar" aria-label="Menu Profil Pengguna">
+              <span class="font-a-badge" id="headerProfileBadge">👤</span>
+              <svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor" aria-hidden="true">
                 <path d="M7 10l5 5 5-5z"/>
               </svg>
             </button>
             <div class="header-font-menu header-profile-dropdown" id="headerFontMenu">
               <!-- User Profile Card -->
-              <div class="header-profile-card" id="mobileAuthBtn" title="Klik untuk lihat butiran akaun pemandu">
+              <div class="header-profile-card" id="mobileAuthBtn" title="Klik untuk lihat butiran akaun anda">
                 <div class="header-profile-avatar" id="headerMenuAvatar">👤</div>
                 <div class="header-profile-meta">
-                  <div class="header-profile-name" id="mobileAuthLabel">Abe Di</div>
-                  <div class="header-profile-role" id="mobileAuthRole">Pemandu EMT Bertugas</div>
+                  <div class="header-profile-name" id="mobileAuthLabel">Pengguna</div>
+                  <div class="header-profile-role" id="mobileAuthRole">Waris / Pesakit</div>
                   <div class="header-profile-status-line">
                     <span class="profile-live-dot"></span>
-                    <span>Aktif Lapangan</span>
+                    <span>Sesi Aktif</span>
                   </div>
                 </div>
               </div>
-
-              <div class="font-menu-divider"></div>
-
-              <!-- Portal Switcher Links -->
-              <a href="/driver.html" class="header-logout-item" style="color:var(--amc-red);text-decoration:none;" title="Buka Antara Muka Pemandu EMT">
-                <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
-                  <path d="M18.92 6.01C18.72 5.42 18.16 5 17.5 5h-11c-.66 0-1.21.42-1.42 1.01L3 12v8c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-1h12v1c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-8l-2.08-5.99zM6.5 16c-.83 0-1.5-.67-1.5-1.5S5.67 13 6.5 13s1.5.67 1.5 1.5S7.33 16 6.5 16zm11 0c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zM5 11l1.5-4.5h11L19 11H5z"/>
-                </svg>
-                <span>Portal Pemandu EMT</span>
-              </a>
-
-              <a href="/portal.html" class="header-logout-item" style="color:var(--text-sub);text-decoration:none;" title="Buka Portal HQ Pusat Operasi">
-                <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
-                  <path d="M20 18c1.1 0 1.99-.9 1.99-2L22 6c0-1.1-.9-2-2-2H4c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2H0v2h24v-2h-4zM4 6h16v10H4V6z"/>
-                </svg>
-                <span>Web Portal HQ</span>
-              </a>
 
               <div class="font-menu-divider"></div>
 
@@ -956,6 +949,9 @@
                 <div class="estimate-price-large" id="displayStep1Price">RM253.90</div>
               </div>
 
+              <!-- Inline Step 1 Validation Alert -->
+              <div id="step1ValidationBanner" class="step1-inline-error" style="display:none;" role="alert"></div>
+
               <!-- Primary Next Button -->
               <button class="primary-action-btn" id="btnContinueToCategory">
                 <span>Teruskan ke Kategori</span>
@@ -1070,6 +1066,10 @@
                 <div style="grid-column: 1 / -1; padding-top: 8px; border-top: 1px dashed var(--border-light);">
                   <span class="sum-micro-lbl">PENYAKIT KRONIK &amp; KEADAAN KHUSUS</span>
                   <span class="sum-bold-val" id="invSummaryPatientCondition" style="font-size: 0.78rem; font-weight: 700; color: #334155;">Belum dinyatakan</span>
+                </div>
+                <div style="grid-column: 1 / -1; padding-top: 6px; border-top: 1px dashed var(--border-light);">
+                  <span class="sum-micro-lbl">WAKTU PENGAMBILAN</span>
+                  <span class="sum-bold-val" id="invSummaryScheduleText" style="font-size: 0.78rem; font-weight: 700; color: #0F172A;">⚡ Secepat mungkin</span>
                 </div>
               </div>
             </div>
@@ -1481,7 +1481,7 @@
               <line x1="8" y1="2" x2="8" y2="6"></line>
               <line x1="3" y1="10" x2="21" y2="10"></line>
             </svg>
-            <span id="badgeActiveCustomerBookings" style="display:none;position:absolute;top:-4px;right:-8px;background:var(--amc-red);color:#fff;border-radius:50%;width:16px;height:16px;font-size:0.62rem;font-weight:900;display:flex;align-items:center;justify-content:center;border:1.5px solid #fff;">0</span>
+            <span id="badgeActiveCustomerBookings" style="display:none;position:absolute;top:-4px;right:-8px;background:var(--amc-red);color:#fff;border-radius:50%;width:16px;height:16px;font-size:0.62rem;font-weight:900;align-items:center;justify-content:center;border:1.5px solid #fff;">0</span>
           </div>
           <span class="dock-tab-title">Tempahan</span>
         </button>
@@ -1788,14 +1788,18 @@
       </span>
       <h3 style="font-size:1.25rem; font-weight:800; color:#0F172A; margin:0 0 6px;">Permohonan Dihantar</h3>
       <div style="font-size:0.9rem; font-weight:800; color:var(--amc-red); margin-bottom:10px;" id="confModalInvoiceRef">AMC-1045</div>
-      <p style="font-size:0.75rem; color:#475569; line-height:1.45; margin:0 0 16px; background:#F8FAFC; border:1px solid #E2E8F0; padding:10px; border-radius:8px;">
-        Permohonan tempahan anda telah berjaya dihantar ke pusat operasi AFAMS.<br><br>
-        <b>PENTING:</b> Penghantaran ini tidak menjamin ketersediaan ambulans serta-merta. Pegawai operasi kami sedang menyemak ketersediaan armada dan krew bertugas.<br><br>Tiada bayaran dikenakan sekarang. Selepas tempahan diluluskan, buka <b>Profil &gt; Rekod Perkhidmatan</b> untuk membayar dalam talian, atau bayar tunai semasa ambulans tiba.
-      </p>
+      <div style="font-size:0.77rem; color:#334155; line-height:1.5; margin:0 0 16px; background:#F8FAFC; border:1px solid #E2E8F0; padding:12px; border-radius:10px; text-align:left;">
+        <div style="font-weight:800; color:#0F172A; margin-bottom:4px;">✓ Permohonan berjaya direkodkan di Pusat Operasi HQ</div>
+        <div style="margin-bottom:6px;">⏱️ Pegawai operasi kami biasanya menyemak &amp; mengesahkan ketersediaan ambulans dalam <b>3–5 minit</b>.</div>
+        <div>💳 Tiada bayaran dikenakan sekarang. Selepas diluluskan, anda boleh membayar dalam talian di <b>Tempahan / Profil</b> atau tunai semasa ketibaan.</div>
+      </div>
       <div style="display:flex; flex-direction:column; gap:8px;">
         <button type="button" class="primary-action-btn" id="btnConfViewMyBookings">
           Lihat status tempahan ›
         </button>
+        <a href="tel:0139147606" style="display:flex; align-items:center; justify-content:center; gap:6px; min-height:44px; background:#FFF1F2; color:#B91C2C; border:1.5px solid #FECDD3; border-radius:999px; font-size:0.82rem; font-weight:800; text-decoration:none;">
+          <span>📞</span> <span>Hubungi HQ Sekarang (013-914 7606)</span>
+        </a>
         <button type="button" class="btn-nav-prev" id="btnConfBackToHome" style="width:100%; border:none; background:#F1F5F9; color:#475569;">
           Kembali ke Utama
         </button>

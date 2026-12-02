@@ -9,7 +9,7 @@
   <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png">
   <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
   <link rel="manifest" href="/manifest.webmanifest">
-  <meta name="theme-color" content="#007D77">
+  <meta name="theme-color" content="#C61E2F">
 
   <!-- Google Fonts: Plus Jakarta Sans & JetBrains Mono -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -267,9 +267,9 @@
         <div class="sidebar-tag-amc">PORTAL OPERASI AMC</div>
       </div>
 
-      <!-- Navigation Menu -->
+      <!-- Navigation Menu (Grouped cleanly by operational workflow) -->
       <nav class="sidebar-nav-container">
-        <div class="nav-group-label">PEMANTAUAN</div>
+        <div class="nav-group-label">OPERASI UTAMA</div>
 
         <button class="nav-item-btn active" data-target="dashboardView">
           <span class="nav-item-icon">
@@ -294,7 +294,15 @@
           <span class="nav-badge-pill" id="badgePendingBookings" style="display:none;background:#c61e2f;color:#fff;font-size:0.7rem;font-weight:700;padding:2px 7px;border-radius:12px;margin-left:auto;">0</span>
         </button>
 
-
+        <button class="nav-item-btn" data-target="dispatchView">
+          <span class="nav-item-icon">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
+              <line x1="22" y1="2" x2="11" y2="13"></line>
+              <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+            </svg>
+          </span>
+          <span class="nav-item-label">Dispatch &amp; Kiraan</span>
+        </button>
 
         <button class="nav-item-btn" data-target="petaFleetView">
           <span class="nav-item-icon">
@@ -307,15 +315,20 @@
           <span class="nav-item-label">Peta &amp; Fleet</span>
         </button>
 
-        <button class="nav-item-btn" data-target="dispatchView">
+        <button class="nav-item-btn" data-target="rekodPerjalananView">
           <span class="nav-item-icon">
             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
-              <line x1="22" y1="2" x2="11" y2="13"></line>
-              <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+              <polyline points="14 2 14 8 20 8"></polyline>
+              <line x1="16" y1="13" x2="8" y2="13"></line>
+              <line x1="16" y1="17" x2="8" y2="17"></line>
+              <polyline points="10 9 9 9 8 9"></polyline>
             </svg>
           </span>
-          <span class="nav-item-label">Dispatch</span>
+          <span class="nav-item-label">Rekod Perjalanan</span>
         </button>
+
+        <div class="nav-group-label" style="margin-top: 10px;">KREW, RAKAN &amp; SERVIS</div>
 
         <button class="nav-item-btn" data-target="pemanduView" id="navBtnPemandu">
           <span class="nav-item-icon">
@@ -342,6 +355,7 @@
           <span class="nav-item-label">Rakan Ambulans</span>
           <span class="nav-badge-pill" id="badgePendingPartners" style="display:inline-flex;background:#c61e2f;color:#fff;font-size:0.7rem;font-weight:700;padding:2px 7px;border-radius:12px;margin-left:auto;">2</span>
         </button>
+
         <button class="nav-item-btn" data-target="partnerPortalView" id="navBtnPartnerPortal">
           <span class="nav-item-icon">
             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
@@ -352,7 +366,6 @@
           <span class="nav-item-label">Portal Rakan (B2B)</span>
         </button>
 
-        <!-- Perkhidmatan & Servis (Matches Mockup b6bfcb0e) -->
         <button class="nav-item-btn" data-target="perkhidmatanServisView" id="navBtnPerkhidmatanServis">
           <span class="nav-item-icon">
             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
@@ -365,18 +378,18 @@
           <span class="nav-item-label">Perkhidmatan &amp; Servis</span>
         </button>
 
-        <button class="nav-item-btn" data-target="rekodPerjalananView">
+        <button class="nav-item-btn" data-target="katalogArmadaView" id="navBtnKatalogArmada">
           <span class="nav-item-icon">
             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
-              <polyline points="14 2 14 8 20 8"></polyline>
-              <line x1="16" y1="13" x2="8" y2="13"></line>
-              <line x1="16" y1="17" x2="8" y2="17"></line>
-              <polyline points="10 9 9 9 8 9"></polyline>
+              <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path>
+              <polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline>
+              <line x1="12" y1="22.08" x2="12" y2="12"></line>
             </svg>
           </span>
-          <span class="nav-item-label">Rekod Perjalanan</span>
+          <span class="nav-item-label">Katalog &amp; Armada</span>
         </button>
+
+        <div class="nav-group-label" style="margin-top: 10px;">KEWANGAN &amp; ORGANISASI</div>
 
         <button class="nav-item-btn" data-target="hasilInvoisView">
           <span class="nav-item-icon">
@@ -422,33 +435,6 @@
             </svg>
           </span>
           <span class="nav-item-label">Tetapan</span>
-        </button>
-
-        <div class="nav-group-label" style="margin-top: 14px;">TEMPAHAN &amp; KATALOG</div>
-
-        <button class="nav-item-btn" data-target="adminBookingView" id="navBtnAdminBooking">
-          <span class="nav-item-icon">
-            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
-              <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
-              <line x1="16" y1="2" x2="16" y2="6"></line>
-              <line x1="8" y1="2" x2="8" y2="6"></line>
-              <line x1="3" y1="10" x2="21" y2="10"></line>
-              <line x1="12" y1="14" x2="12" y2="18"></line>
-              <line x1="10" y1="16" x2="14" y2="16"></line>
-            </svg>
-          </span>
-          <span class="nav-item-label">Tempahan Baru</span>
-        </button>
-
-        <button class="nav-item-btn" data-target="katalogArmadaView" id="navBtnKatalogArmada">
-          <span class="nav-item-icon">
-            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path>
-              <polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline>
-              <line x1="12" y1="22.08" x2="12" y2="12"></line>
-            </svg>
-          </span>
-          <span class="nav-item-label">Katalog &amp; Armada</span>
         </button>
       </nav>
 
@@ -525,7 +511,7 @@
             <div>
               <div class="view-title-wrap">
                 <h2 class="view-main-title">Tetapan Portal</h2>
-                <span class="badge-data-contoh">DATA CONTOH</span>
+                <span class="badge-data-contoh">OPERASI LANGSUNG</span>
               </div>
               <p class="view-subtitle">Urus paparan, notifikasi dan pilihan operasi.</p>
             </div>
@@ -786,42 +772,42 @@
               <!-- Card: Reka Bentuk (Brand Color Swatches) -->
               <div class="portal-card">
                 <h3 class="card-heading">Reka Bentuk</h3>
-                <p class="card-subheading">Warna jenama yang digunakan dalam portal.</p>
+                <p class="card-subheading">Warna jenama rasmi Al-Farhain AMC yang digunakan dalam portal.</p>
 
                 <div class="brand-swatches-grid">
                   <div class="swatch-item">
-                    <div class="swatch-color" style="background-color: #006C67;"></div>
-                    <span class="swatch-hex">#006C67</span>
+                    <div class="swatch-color" style="background-color: #C61E2F;"></div>
+                    <span class="swatch-hex">#C61E2F</span>
                     <span class="swatch-name">Utama</span>
                   </div>
 
                   <div class="swatch-item">
-                    <div class="swatch-color" style="background-color: #007D77;"></div>
-                    <span class="swatch-hex">#007D77</span>
+                    <div class="swatch-color" style="background-color: #A61625;"></div>
+                    <span class="swatch-hex">#A61625</span>
                     <span class="swatch-name">Butang</span>
                   </div>
 
                   <div class="swatch-item">
-                    <div class="swatch-color" style="background-color: #23CCC5;"></div>
-                    <span class="swatch-hex">#23CCC5</span>
+                    <div class="swatch-color" style="background-color: #FFF0F2; border: 1px solid #FFD6DC;"></div>
+                    <span class="swatch-hex">#FFF0F2</span>
                     <span class="swatch-name">Aksen</span>
                   </div>
 
                   <div class="swatch-item">
-                    <div class="swatch-color" style="background-color: #F3FAF9; border: 1px solid #E2EFEB;"></div>
-                    <span class="swatch-hex">#F3FAF9</span>
+                    <div class="swatch-color" style="background-color: #F8FAFC; border: 1px solid #E2E8F0;"></div>
+                    <span class="swatch-hex">#F8FAFC</span>
                     <span class="swatch-name">Latar</span>
                   </div>
 
                   <div class="swatch-item">
-                    <div class="swatch-color" style="background-color: #173D3B;"></div>
-                    <span class="swatch-hex">#173D3B</span>
+                    <div class="swatch-color" style="background-color: #25313C;"></div>
+                    <span class="swatch-hex">#25313C</span>
                     <span class="swatch-name">Teks</span>
                   </div>
 
                   <div class="swatch-item">
-                    <div class="swatch-color" style="background-color: #526966;"></div>
-                    <span class="swatch-hex">#526966</span>
+                    <div class="swatch-color" style="background-color: #475569;"></div>
+                    <span class="swatch-hex">#475569</span>
                     <span class="swatch-name">Label</span>
                   </div>
                 </div>
@@ -837,7 +823,7 @@
               <button type="button" class="btn-cancel-flat" id="btnCancelSettings">Batal</button>
               <button type="button" class="btn-save-teal" id="btnSaveSettings">Simpan Perubahan</button>
             </div>
-            <div class="bottom-footer-note">Konsep UI/UX · Data contoh</div>
+            <div class="bottom-footer-note">Al-Farhain AMC · Portal Operasi 24 Jam</div>
           </div>
 
         </section>
@@ -852,7 +838,7 @@
             <div>
               <div class="view-title-wrap">
                 <h2 class="view-main-title">Pengurusan Dispatch</h2>
-                <span class="badge-data-contoh">DATA CONTOH</span>
+                <span class="badge-data-contoh">OPERASI LANGSUNG</span>
               </div>
               <p class="view-subtitle">Sediakan tugasan dan semak sumber sebelum penghantaran.</p>
             </div>
@@ -1273,7 +1259,7 @@
             <div>
               <div class="view-title-wrap">
                 <h2 class="view-main-title">Pengurusan Tempahan</h2>
-                <span class="badge-data-contoh" style="background:#E6F7F6;color:var(--amc-teal-dark);">PUSAT OPERASI AFAMS</span>
+                <span class="badge-data-contoh">PUSAT OPERASI AFAMS</span>
               </div>
               <p class="view-subtitle">Semak permohonan, luluskan, tolak, agihkan ambulans &amp; krew, dan pantau perjalanan.</p>
             </div>
@@ -1376,18 +1362,6 @@
                   <option value="raub">Cawangan Raub</option>
                   <option value="machang">Machang</option>
                   <option value="jeli">Jeli</option>
-                </select>
-
-                <!-- Status Filter -->
-                <select id="bookingStatusFilter" aria-label="Tapis Status Tempahan">
-                  <option value="all" selected>Semua status</option>
-                  <option value="menunggu_kelulusan">Menunggu kelulusan</option>
-                  <option value="menunggu_agihan">Diluluskan / Perlu agihan</option>
-                  <option value="dijadualkan">Dijadualkan</option>
-                  <option value="menuju_pengambilan">Menuju pengambilan</option>
-                  <option value="selesai">Selesai</option>
-                  <option value="ditolak">Ditolak</option>
-                  <option value="dibatalkan">Dibatalkan</option>
                 </select>
 
                 <!-- Payment Filter -->
@@ -1495,7 +1469,7 @@
             <div>
               <div class="view-title-wrap">
                 <h2 class="view-main-title">Rekod Perjalanan</h2>
-                <span class="badge-data-contoh">DATA CONTOH</span>
+                <span class="badge-data-contoh">OPERASI LANGSUNG</span>
               </div>
               <p class="view-subtitle">Semak sejarah, status dan butiran setiap tugasan.</p>
             </div>
@@ -1778,7 +1752,7 @@
             <div>
               <div class="view-title-wrap">
                 <h2 class="view-main-title">Pengurusan Cawangan</h2>
-                <span class="badge-data-contoh">DATA CONTOH</span>
+                <span class="badge-data-contoh">OPERASI LANGSUNG</span>
               </div>
               <p class="view-subtitle">Gambaran operasi mengikut pusat dan kawasan.</p>
             </div>
@@ -2132,7 +2106,7 @@
 
           </div>
 
-          <div class="bottom-footer-note" style="text-align: right; margin-top: 14px;">Konsep UI/UX · Data contoh</div>
+          <div class="bottom-footer-note" style="text-align: right; margin-top: 14px;">Al-Farhain AMC · Portal Operasi 24 Jam</div>
 
         </section>
 
@@ -2146,7 +2120,7 @@
             <div>
               <div class="view-title-wrap">
                 <h2 class="view-main-title">Gambaran Keseluruhan Operasi</h2>
-                <span class="badge-data-contoh">DATA CONTOH</span>
+                <span class="badge-data-contoh">OPERASI LANGSUNG</span>
               </div>
               <p class="view-subtitle">Pantau armada, perjalanan dan hasil dalam satu paparan.</p>
             </div>
@@ -2641,11 +2615,11 @@
               <div style="display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 14px;">
                 <div>
                   <label class="field-micro-label">* NAMA PENUH PESAKIT (PATIENT NAME)</label>
-                  <input type="text" id="adminPatientName" class="settings-input" style="width: 100%; margin-top: 4px; font-weight: 700;" placeholder="Cth: Mohd Azlan bin Ismail" value="Mohd Azlan bin Ismail">
+                  <input type="text" id="adminPatientName" class="settings-input" style="width: 100%; margin-top: 4px; font-weight: 700;" placeholder="Cth: Mohd Azlan bin Ismail">
                 </div>
                 <div>
                   <label class="field-micro-label">* UMUR (AGE)</label>
-                  <input type="number" id="adminPatientAge" class="settings-input" style="width: 100%; margin-top: 4px;" placeholder="Cth: 62" value="62" min="0" max="120">
+                  <input type="number" id="adminPatientAge" class="settings-input" style="width: 100%; margin-top: 4px;" placeholder="Cth: 62" min="0" max="120">
                 </div>
                 <div>
                   <label class="field-micro-label">* JANTINA (GENDER)</label>
@@ -2687,11 +2661,11 @@
               <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 14px;">
                 <div>
                   <label class="field-micro-label">NO. TELEFON WARIS / PEMOHON</label>
-                  <input type="tel" id="adminPatientPhone" class="settings-input" style="width: 100%; margin-top: 4px;" placeholder="01X-XXXXXXX" value="019-982 4511">
+                  <input type="tel" id="adminPatientPhone" class="settings-input" style="width: 100%; margin-top: 4px;" placeholder="01X-XXXXXXX">
                 </div>
                 <div>
                   <label class="field-micro-label">CATATAN DIAGNOSIS / KEADAAN KLINIKAL</label>
-                  <input type="text" id="adminPatientClinicalNotes" class="settings-input" style="width: 100%; margin-top: 4px;" placeholder="Cth: Discaj pasca pembedahan / stabil" value="Post-op discharge, stabil">
+                  <input type="text" id="adminPatientClinicalNotes" class="settings-input" style="width: 100%; margin-top: 4px;" placeholder="Cth: Discaj pasca pembedahan / stabil">
                 </div>
               </div>
 
@@ -3046,7 +3020,7 @@
             <div>
               <div class="view-title-wrap">
                 <h2 class="view-main-title">Pengurusan Pemandu &amp; Jemputan</h2>
-                <span class="badge-data-contoh" style="background:#005047;color:#fff;">MODUL PEMANDU</span>
+                <span class="badge-data-contoh">MODUL PEMANDU</span>
               </div>
               <p class="view-subtitle">Urus pendaftaran pemandu baharu melalui jemputan berkod keselamatan, semakan kelulusan HQ, dan pemantauan status operasi.</p>
             </div>
@@ -3326,14 +3300,14 @@
        ========================================================================= -->
   <div class="portal-modal-backdrop" id="modalInviteDriver" style="display:none;">
     <div class="portal-modal-box" style="max-width: 540px;">
-      <div class="modal-header-banner" style="background:#005047;color:#fff;padding:16px 20px;border-radius:12px 12px 0 0;display:flex;align-items:center;justify-content:space-between;">
-        <h2 style="font-size:1.15rem;margin:0;display:flex;align-items:center;gap:8px;">
+      <div class="modal-header-banner is-crimson" style="background:#C61E2F;color:#fff;padding:16px 20px;border-radius:12px 12px 0 0;display:flex;align-items:center;justify-content:space-between;">
+        <h2 style="font-size:1.15rem;margin:0;color:#fff;display:flex;align-items:center;gap:8px;">
           <span>📨</span> <span>Jemput Pemandu Baharu</span>
         </h2>
-        <button type="button" class="modal-close-btn" id="btnCloseInviteModal" style="background:none;border:none;color:#fff;font-size:1.5rem;cursor:pointer;">&times;</button>
+        <button type="button" class="modal-close-btn" id="btnCloseInviteModal" style="background:none;border:none;color:#fff;font-size:1.5rem;cursor:pointer;" aria-label="Tutup">&times;</button>
       </div>
       <form id="formCreateDriverInvite" style="padding:20px;">
-        <div style="font-size:0.8rem;color:#526966;margin-bottom:16px;background:#f0fdf4;padding:10px 14px;border-radius:8px;border-left:3px solid #005047;">
+        <div style="font-size:0.8rem;color:#9F1239;margin-bottom:16px;background:#FFF1F2;padding:10px 14px;border-radius:8px;border:1px solid #FECDD3;">
           🛡️ Jemputan ini memberikan kelayakan onboarding sahaja. Akaun tidak akan diberi akses operasi sehingga disahkan oleh HQ.
         </div>
 
@@ -3443,16 +3417,16 @@
        ========================================================================= -->
   <div class="portal-modal-backdrop" id="modalReviewDriver" style="display:none;">
     <div class="portal-modal-box" style="max-width: 620px;">
-      <div class="modal-header-banner" style="background:#c61e2f;color:#fff;padding:16px 20px;border-radius:12px 12px 0 0;display:flex;align-items:center;justify-content:space-between;">
-        <h2 style="font-size:1.15rem;margin:0;display:flex;align-items:center;gap:8px;">
+      <div class="modal-header-banner is-crimson" style="background:#C61E2F;color:#fff;padding:16px 20px;border-radius:12px 12px 0 0;display:flex;align-items:center;justify-content:space-between;">
+        <h2 style="font-size:1.15rem;margin:0;color:#fff;display:flex;align-items:center;gap:8px;">
           <span>📋</span> <span>Semakan Permohonan Pemandu</span>
         </h2>
-        <button type="button" class="modal-close-btn" id="btnCloseReviewModal" style="background:none;border:none;color:#fff;font-size:1.5rem;cursor:pointer;">&times;</button>
+        <button type="button" class="modal-close-btn" id="btnCloseReviewModal" style="background:none;border:none;color:#fff;font-size:1.5rem;cursor:pointer;" aria-label="Tutup">&times;</button>
       </div>
       <div style="padding:20px;">
         <!-- Driver Profile Header Card -->
         <div style="display:flex;align-items:center;gap:14px;background:#f8fafc;padding:14px;border-radius:10px;margin-bottom:16px;border:1px solid #e2e8f0;">
-          <div style="width:50px;height:50px;border-radius:50%;background:#005047;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:1.2rem;" id="revDriverAvatar">
+          <div style="width:50px;height:50px;border-radius:50%;background:#C61E2F;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:1.2rem;" id="revDriverAvatar">
             PD
           </div>
           <div>

@@ -52,15 +52,15 @@ const state = {
     status: 'Sedia menerima tugasan'
   },
   checklist: {
-    vehicle: true,
-    stretcher: true,
-    equipment: true,
-    crew: true
+    vehicle: false,
+    stretcher: false,
+    equipment: false,
+    crew: false
   },
   readinessChecklist: {
-    cleaning: true,
-    equipment: true,
-    crew: true
+    cleaning: false,
+    equipment: false,
+    crew: false
   },
   mapInstances: {
     map04: null,
@@ -229,6 +229,18 @@ export function switchTab(tabName) {
 // =====================================================================
 // 3. STEP ACTIONS & MISSION LIFECYCLE
 // =====================================================================
+async function syncDriverStepStatus(statusLabel) {
+  try {
+    const res = await updateBookingStatusInSupabase(state.activeMission.code, statusLabel);
+    if (res && res.success === false) {
+      showDriverToast('⚠️ Disimpan secara tempatan — semak sambungan rangkaian anda.');
+    }
+  } catch (err) {
+    console.warn('Driver status sync error:', err);
+    showDriverToast('⚠️ Disimpan secara tempatan — sambungan pelayan terganggu.');
+  }
+}
+
 function initStepActions() {
   // Screen 02: Terima Tugasan -> Move to Screen 03
   const btnAcceptMission = document.getElementById('btnAcceptMission');
@@ -238,7 +250,7 @@ function initStepActions() {
       state.activeMission.status = 'Diterima';
       state.currentStep = 3;
       renderActiveView();
-      await updateBookingStatusInSupabase(state.activeMission.code, 'Diterima');
+      await syncDriverStepStatus('Diterima');
     });
   }
 
@@ -251,15 +263,21 @@ function initStepActions() {
     });
   }
 
-  // Screen 03: Sahkan & Mula Perjalanan -> Move to Screen 04
+  // Screen 03: Sahkan & Mula Perjalanan -> Move to Screen 04 (gated by 4/4 checklist)
   const btnStartPickupTrip = document.getElementById('btnStartPickupTrip');
   if (btnStartPickupTrip) {
     btnStartPickupTrip.addEventListener('click', async () => {
+      const total = document.querySelectorAll('#screen03Checklist .driver-check-item').length;
+      const checked = document.querySelectorAll('#screen03Checklist .driver-check-item.checked').length;
+      if (total > 0 && checked < total) {
+        showDriverToast(`⚠️ Sila lengkapkan semakan keselamatan (${checked}/${total}) sebelum bertolak.`);
+        return;
+      }
       playSuccessChime();
       state.activeMission.status = 'Menuju Lokasi';
       state.currentStep = 4;
       renderActiveView();
-      await updateBookingStatusInSupabase(state.activeMission.code, 'Menuju Lokasi');
+      await syncDriverStepStatus('Menuju Lokasi');
     });
   }
 
@@ -271,7 +289,7 @@ function initStepActions() {
       state.activeMission.status = 'Di Lokasi Pengambilan';
       state.currentStep = 5;
       renderActiveView();
-      await updateBookingStatusInSupabase(state.activeMission.code, 'Di Lokasi Pengambilan');
+      await syncDriverStepStatus('Di Lokasi Pengambilan');
     });
   }
 
@@ -283,7 +301,7 @@ function initStepActions() {
       state.activeMission.status = 'Menuju Hospital';
       state.currentStep = 6;
       renderActiveView();
-      await updateBookingStatusInSupabase(state.activeMission.code, 'Menuju Hospital');
+      await syncDriverStepStatus('Menuju Hospital');
     });
   }
 
@@ -295,7 +313,7 @@ function initStepActions() {
       state.activeMission.status = 'Tiba di Hospital';
       state.currentStep = 7;
       renderActiveView();
-      await updateBookingStatusInSupabase(state.activeMission.code, 'Tiba di Hospital');
+      await syncDriverStepStatus('Tiba di Hospital');
     });
   }
 
@@ -340,7 +358,7 @@ function initStepActions() {
       }
 
       switchTab('rekod');
-      await updateBookingStatusInSupabase(state.activeMission.code, 'Selesai');
+      await syncDriverStepStatus('Selesai');
     });
   }
 
@@ -358,10 +376,16 @@ function initStepActions() {
     });
   }
 
-  // Screen 08: Tandakan Bersedia
+  // Screen 08: Tandakan Bersedia (requires 3/3 readiness checklist)
   const btnMarkReady = document.getElementById('btnMarkReady');
   if (btnMarkReady) {
     btnMarkReady.addEventListener('click', () => {
+      const total08 = document.querySelectorAll('#screen08Checklist .driver-check-item').length;
+      const checked08 = document.querySelectorAll('#screen08Checklist .driver-check-item.checked').length;
+      if (total08 > 0 && checked08 < total08) {
+        showDriverToast(`⚠️ Sila sahkan senarai kesiapsiagaan (${checked08}/${total08}) dahulu.`);
+        return;
+      }
       playSuccessChime();
       const statusPill = document.getElementById('vehicleReadinessPill');
       if (statusPill) {
@@ -383,18 +407,19 @@ function initStepActions() {
     });
   });
 
-  // Call Caller / HQ Buttons
+  // Call Caller / HQ Buttons (Official 24h Al-Farhain HQ hotline & active patient phone)
   document.querySelectorAll('.btn-call-hq').forEach((btn) => {
     btn.addEventListener('click', () => {
       playClickSound();
-      window.location.href = 'tel:0199000000';
+      window.location.href = 'tel:0139147606';
     });
   });
 
   document.querySelectorAll('.btn-call-caller').forEach((btn) => {
     btn.addEventListener('click', () => {
       playClickSound();
-      window.location.href = 'tel:0111234567';
+      const tel = (state.activeMission?.patientPhone || '0139147606').replace(/[^0-9+]/g, '');
+      window.location.href = `tel:${tel || '0139147606'}`;
     });
   });
 
@@ -621,13 +646,23 @@ async function initDriverRealtimeSync() {
 // =====================================================================
 function initChecklists() {
   const items = document.querySelectorAll('.driver-check-item');
+  const toggleItem = (item) => {
+    playClickSound();
+    const isChecked = item.classList.toggle('checked');
+    item.setAttribute('aria-checked', isChecked ? 'true' : 'false');
+    updateChecklistProgress();
+  };
+
   items.forEach((item) => {
-    item.addEventListener('click', () => {
-      playClickSound();
-      item.classList.toggle('checked');
-      updateChecklistProgress();
+    item.addEventListener('click', () => toggleItem(item));
+    item.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        toggleItem(item);
+      }
     });
   });
+  updateChecklistProgress();
 }
 
 function updateChecklistProgress() {
@@ -636,9 +671,22 @@ function updateChecklistProgress() {
   const pct = Math.round((checked / (total || 1)) * 100);
 
   const textEl = document.getElementById('preTripProgressText');
+  const pctEl = document.getElementById('preTripProgressPct');
+  const iconEl = document.getElementById('preTripProgressIcon');
   const barEl = document.getElementById('preTripProgressBar');
+  const btnStart = document.getElementById('btnStartPickupTrip');
+
   if (textEl) textEl.textContent = `${checked} daripada ${total} disemak`;
+  if (pctEl) {
+    pctEl.textContent = `${pct}%`;
+    pctEl.style.color = pct === 100 ? 'var(--driver-green)' : 'var(--driver-red)';
+  }
+  if (iconEl) iconEl.textContent = pct === 100 ? '✅' : '⚠️';
   if (barEl) barEl.style.width = `${pct}%`;
+  if (btnStart) {
+    btnStart.disabled = total > 0 && checked < total;
+    btnStart.title = pct === 100 ? 'Mula perjalanan sekarang' : 'Lengkapkan 4 semakan keselamatan terlebih dahulu';
+  }
 }
 
 // =====================================================================

@@ -209,7 +209,7 @@ html, body, body.driver-body { background-color: var(--nm-bg); }
 }
 
 /* ---------------------------------------------------------------------
-   PRIMARY ACTIONS: same surface, bold red label (pure neumorphism)
+   PRIMARY ACTIONS: High-contrast solid Crimson CTA on neumorphic surface
    --------------------------------------------------------------------- */
 .auth-btn-primary,
 .btn-nav-next,
@@ -218,19 +218,26 @@ html, body, body.driver-body { background-color: var(--nm-bg); }
 .btn-profile-action,
 .driver-btn-primary,
 .driver-btn-view-task {
-  background: var(--nm-bg) !important;
-  color: var(--nm-red) !important;
+  background: linear-gradient(135deg, #C61E2F 0%, #A61625 100%) !important;
+  color: #FFFFFF !important;
   border: none !important;
-  box-shadow: var(--nm-raised) !important;
+  box-shadow: 0 6px 16px rgba(198, 30, 47, 0.28), 0 2px 4px rgba(15, 23, 42, 0.08) !important;
   font-weight: 800;
 }
 .auth-btn-primary svg, .btn-nav-next svg, .btn-confirm-submit svg, .driver-btn-primary svg, .driver-btn-view-task svg { stroke: currentColor; }
-.auth-btn-primary:hover, .btn-nav-next:hover, .btn-confirm-submit:hover, .driver-btn-primary:hover, .driver-btn-view-task:hover { background: var(--nm-bg) !important; }
+.auth-btn-primary:hover, .btn-nav-next:hover, .btn-confirm-submit:hover, .driver-btn-primary:hover, .driver-btn-view-task:hover {
+  background: linear-gradient(135deg, #D12234 0%, #B01828 100%) !important;
+  filter: brightness(1.03);
+}
 .auth-btn-primary:active, .btn-nav-next:active, .btn-confirm-submit:active, .btn-confirm-custom-dest:active, .btn-profile-action:active, .driver-btn-primary:active, .driver-btn-view-task:active {
-  box-shadow: var(--nm-inset) !important;
+  box-shadow: inset 0 2px 6px rgba(100, 10, 20, 0.38) !important;
+  transform: scale(0.985);
+}
+.auth-btn-primary:disabled, .btn-nav-next:disabled, .btn-confirm-submit:disabled, .driver-btn-primary:disabled {
+  opacity: .55;
+  box-shadow: none !important;
   transform: none;
 }
-.auth-btn-primary:disabled, .btn-nav-next:disabled, .btn-confirm-submit:disabled, .driver-btn-primary:disabled { opacity: .55; box-shadow: var(--nm-raised-sm) !important; }
 .btn-profile-logout { background: var(--nm-bg) !important; border-color: transparent !important; box-shadow: var(--nm-raised-sm) !important; color: var(--nm-red) !important; }
 
 /* ---------------------------------------------------------------------
