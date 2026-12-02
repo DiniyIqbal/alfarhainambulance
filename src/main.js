@@ -4400,6 +4400,28 @@ async function initMobileAuth() {
       let errMsg = '';
       let hardBlocked = false;
 
+      // Partner company invitations (RKN-) are redeemed on the server. Nothing is approved
+      // automatically and no login is created: HQ reviews the company, then links the account.
+      if (code.startsWith('RKN-')) {
+        try {
+          const res = await fetch('/api/partner/manage', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ operation: 'REDEEM_INVITATION', payload: { plainCode: code, email, phone } })
+          });
+          const data = await res.json().catch(() => ({}));
+          if (res.ok && data.success) {
+            showAuthAlert('driverActAlert', data.message || 'Jemputan disahkan. Syarikat anda kini Menunggu Kelulusan HQ.', true);
+          } else {
+            showAuthAlert('driverActAlert', data.error || 'Kod jemputan rakan tidak sah.');
+          }
+        } catch (err) {
+          showAuthAlert('driverActAlert', 'Pelayan tidak dapat dihubungi. Sila cuba lagi.');
+        }
+        if (btn) { btn.disabled = false; btn.innerHTML = '<span>Teruskan pendaftaran</span> <span>➔</span>'; }
+        return;
+      }
+
       // Case A: Direct driver self-registration (no invitation code entered)
       if (!code) {
         verifySuccess = true;
@@ -4458,31 +4480,6 @@ async function initMobileAuth() {
                   };
                 }
               }
-            }
-          } catch (e) {}
-        }
-
-        // Check Rakan Ambulans (RKN-) invitations
-        if (!verifySuccess && !hardBlocked && code.startsWith('RKN-')) {
-          try {
-            const pState = getPartnerState();
-            const pInv = (pState.invitations || []).find(i => (i.email || i.recipient_email || '').toLowerCase() === email.toLowerCase());
-            if (pInv && pInv.status === 'Dibatalkan') {
-              hardBlocked = true;
-              errMsg = 'Jemputan Rakan Ambulans ini telah dibatalkan oleh HQ.';
-            } else {
-              verifySuccess = true;
-              invData = {
-                id: pInv?.id || ('rkn-inv-' + Date.now()),
-                fullName: pInv?.full_name || pInv?.recipient_name || '',
-                email,
-                phone,
-                branchId: pInv?.branch_id || branchId,
-                assignedPlate: 'DDU 8892',
-                isPartnerInvite: true,
-                partnerCompanyName: pInv?.company_name || 'MediCare Ambulance Services Sdn. Bhd.',
-                partnerRole: pInv?.invited_role || 'partner_driver'
-              };
             }
           } catch (e) {}
         }

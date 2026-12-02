@@ -21,7 +21,10 @@ import {
   completeSettlementBatch,
   getPartnerPortalScopedData
 } from '../../src/services/partnerAmbulanceService.js';
-import { applyCors, requireAuth, getClientIp, STAFF_ROLES, PARTNER_ROLES } from '../_lib/security.js';
+import { applyCors, requireAuth, getClientIp, getSupabaseAdmin, isDevServer, STAFF_ROLES, PARTNER_ROLES } from '../_lib/security.js';
+import { PARTNER_ONBOARDING_OPERATIONS, handlePartnerOnboarding } from '../_lib/partnerOnboarding.js';
+import { PARTNER_TRIP_OPERATIONS, handlePartnerTrips } from '../_lib/partnerTrips.js';
+import { PARTNER_FINANCE_OPERATIONS, handlePartnerFinance } from '../_lib/partnerFinance.js';
 
 const rateLimitWindow = new Map();
 
@@ -74,6 +77,23 @@ export default async function handler(req, res) {
       const ctx = await requireAuth(req, res, { roles: [...STAFF_ROLES, ...PARTNER_ROLES] });
       if (!ctx) return;
       actor = ctx.actor;
+    }
+
+    // Stage 1 (partner companies & onboarding) is stored in the database whenever it is
+    // configured. The browser-storage service below only remains for the local dev server
+    // and for the later-stage operations that are not migrated yet.
+    const isFinance = PARTNER_FINANCE_OPERATIONS.has(operation);
+    if (PARTNER_ONBOARDING_OPERATIONS.has(operation) || PARTNER_TRIP_OPERATIONS.has(operation) || isFinance) {
+      const admin = getSupabaseAdmin();
+      if (admin) {
+        if (isFinance) return await handlePartnerFinance(operation, { res, admin, actor, payload });
+        return PARTNER_TRIP_OPERATIONS.has(operation)
+          ? await handlePartnerTrips(operation, { res, admin, actor, payload })
+          : await handlePartnerOnboarding(operation, { req, res, admin, actor, payload });
+      }
+      if (!isDevServer()) {
+        return res.status(503).json({ success: false, error: 'Pelayan belum dikonfigurasi.', code: 'SERVER_NOT_CONFIGURED' });
+      }
     }
 
     let result;

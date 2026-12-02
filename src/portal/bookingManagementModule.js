@@ -35,6 +35,15 @@ import {
 } from '../services/pricingService.js';
 
 let currentBookings = [];
+
+/** Read-only copy of the loaded bookings, for the dashboard and finance figures. */
+export function getBookingsSnapshot() {
+  return currentBookings.slice();
+}
+
+function notifyBookingsChanged() {
+  document.dispatchEvent(new CustomEvent('portal:bookings-changed'));
+}
 let activeAdminUser = { name: 'Pegawai Operasi HQ', email: 'pengurus@alfarhain.my', branch: 'kok_lanas' };
 let currentSelectedBookingId = null;
 let currentDrawerTab = 'tindakan'; // 'tindakan' | 'laluan' | 'invois' | 'audit'
@@ -55,6 +64,7 @@ export async function initBookingManagementModule(portalState, showToast, playSu
 
   // Load bookings from remote Supabase and local cache
   await refreshBookingsData();
+  notifyBookingsChanged();
 
   // Listen for Realtime / Sync events
   subscribeToUnifiedSync({
@@ -116,6 +126,7 @@ function handleIncomingBooking(newB, showToast) {
   } else {
     currentBookings.unshift(newB);
   }
+  notifyBookingsChanged();
   renderBookingDashboard();
   if (showToast) {
     showToast(`🔔 Tempahan Baharu Diterima: ${inv}`);
@@ -128,6 +139,7 @@ function handleUpdatedBooking(updatedB) {
   const idx = currentBookings.findIndex(b => (b.invoice_number || b.invoiceNumber) === inv);
   if (idx >= 0) {
     currentBookings[idx] = { ...currentBookings[idx], ...updatedB };
+    notifyBookingsChanged();
     renderBookingDashboard();
     if (currentSelectedBookingId === inv) {
       renderBookingDetailDrawer(currentBookings[idx]);
@@ -389,6 +401,13 @@ function updateStatusTabsCountBadges() {
 
   const elPending = document.getElementById('tabCountPending');
   if (elPending) elPending.textContent = pendingCount;
+
+  // Sidebar / section-tab badge (read by portalNav.js)
+  const navPending = document.getElementById('badgePendingBookings');
+  if (navPending) {
+    navPending.textContent = pendingCount;
+    navPending.style.display = pendingCount > 0 ? 'inline-block' : 'none';
+  }
 
   const elApproved = document.getElementById('tabCountApproved');
   if (elApproved) elApproved.textContent = approvedCount;

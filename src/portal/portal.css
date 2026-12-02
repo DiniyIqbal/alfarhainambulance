@@ -668,22 +668,18 @@ body {
   flex-direction: column;
   gap: 4px;
   flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-bottom: 12px;
 }
 
-.nav-group-label {
-  font-size: 0.72rem;
-  font-weight: 800;
-  color: #475569;
-  letter-spacing: 0.7px;
-  padding: 6px 10px 6px 10px;
-  text-transform: uppercase;
-}
 
 .nav-item-btn {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 10px 14px;
+  width: 100%;
+  padding: 11px 14px;
   border-radius: var(--radius-sm);
   background: transparent;
   border: none;
@@ -804,26 +800,9 @@ body {
   flex-shrink: 0;
 }
 
-.topbar-breadcrumb {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 0.82rem;
-}
 
-.crumb-parent {
-  color: var(--text-label);
-  font-weight: 500;
-}
 
-.crumb-divider {
-  color: #CBD5E1;
-}
 
-.crumb-current {
-  color: var(--text-main);
-  font-weight: 700;
-}
 
 .topbar-right-controls {
   display: flex;
@@ -979,11 +958,6 @@ body {
   margin-top: 4px;
 }
 
-.view-header-code {
-  font-size: 0.78rem;
-  font-weight: 600;
-  color: var(--text-label);
-}
 
 .view-header-actions-right {
   display: flex;
@@ -1057,16 +1031,22 @@ body {
    ========================================================================= */
 .settings-tabs-bar {
   display: flex;
-  gap: 8px;
+  gap: 4px;
   margin-bottom: 20px;
-  background: #E8F4F2;
+  background: #EEF1F5;
   padding: 4px;
   border-radius: var(--radius-pill);
   width: fit-content;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
 }
+.settings-tabs-bar::-webkit-scrollbar { display: none; }
 
 .set-tab-btn {
-  padding: 8px 20px;
+  white-space: nowrap;
+  min-height: 36px;
+  padding: 8px 18px;
   border-radius: var(--radius-pill);
   border: none;
   background: transparent;
@@ -2156,20 +2136,7 @@ body {
   overflow-x: auto;
 }
 
-.amc-data-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 0.78rem;
-}
 
-.amc-data-table th {
-  text-align: left;
-  padding: 10px 12px;
-  font-weight: 700;
-  color: var(--text-label);
-  border-bottom: 1.5px solid var(--border-subtle);
-  white-space: nowrap;
-}
 
 .amc-data-table th .sort-arrows {
   font-size: 0.68rem;
@@ -2177,20 +2144,8 @@ body {
   margin-left: 2px;
 }
 
-.amc-data-table td {
-  padding: 12px;
-  border-bottom: 1px solid var(--border-subtle);
-  color: var(--text-main);
-  vertical-align: middle;
-}
 
-.amc-data-table tr:hover {
-  background-color: #F8FCFB;
-}
 
-.amc-data-table tr.selected-row {
-  background-color: #EBF8F6;
-}
 
 .amc-data-table td.bold {
   font-weight: 700;
@@ -2669,13 +2624,6 @@ body {
 /* =========================================================================
    DASHBOARD RED & WHITE MOCKUP STYLES (MATCHING SCREENSHOT SPEC)
    ========================================================================= */
-.sidebar-page-subcode {
-  font-size: 0.72rem;
-  font-weight: 600;
-  color: #94A3B8;
-  margin-top: 14px;
-  padding-left: 4px;
-}
 
 /* Header Filters */
 .dashboard-filter-bar {
@@ -3189,30 +3137,9 @@ body {
   text-decoration: underline;
 }
 
-.dash-recent-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 0.82rem;
-}
 
-.dash-recent-table th {
-  text-align: left;
-  padding: 10px 12px;
-  font-size: 0.72rem;
-  font-weight: 700;
-  color: var(--text-label);
-  border-bottom: 1px solid var(--border-card);
-}
 
-.dash-recent-table td {
-  padding: 12px;
-  border-bottom: 1px solid #F1F5F9;
-  color: var(--text-main);
-}
 
-.dash-recent-table tr:hover td {
-  background: #F8FAFC;
-}
 
 .dash-status-badge {
   display: inline-flex;
@@ -3772,14 +3699,76 @@ body {
   line-height: 1;
 }
 
+.nav-item-label { flex: 1; }
+
 .nav-badge-pill {
-  box-shadow: 0 2px 6px rgba(198, 30, 47, 0.4);
-  animation: pulseBadge 2.5s infinite;
+  margin-left: auto;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 10px;
+  background: var(--amc-primary);
+  color: #FFFFFF;
+  font-size: 0.74rem;
+  font-weight: 700;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-variant-numeric: tabular-nums;
+}
+.nav-badge-pill[hidden] { display: none; }
+.nav-item-btn.active .nav-badge-pill { background: #FFFFFF; color: var(--amc-primary); }
+
+.nav-item-btn:focus-visible,
+.topbar-subnav-btn:focus-visible {
+  outline: 3px solid rgba(198, 30, 47, 0.45);
+  outline-offset: 2px;
 }
 
-@keyframes pulseBadge {
-  0%, 100% { transform: scale(1); }
-  50% { transform: scale(1.08); }
+/* Section tabs: the views inside the active sidebar item (see portalNav.js) */
+.topbar-left-meta {
+  align-self: stretch;
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+}
+.topbar-subnav {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+  margin-left: -14px; /* first tab text lines up with the page title below */
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.topbar-subnav[hidden] { display: none; }
+.topbar-subnav::-webkit-scrollbar { display: none; }
+.topbar-subnav-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 14px;
+  margin-bottom: -1px;
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  color: var(--text-label);
+  font-family: var(--font-sans);
+  font-size: 0.88rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+.topbar-subnav-btn:hover { color: var(--text-main); }
+.topbar-subnav-btn[aria-current="page"] {
+  color: var(--amc-primary);
+  border-bottom-color: var(--amc-primary);
+}
+.topbar-subnav-btn .nav-badge-pill { margin-left: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .topbar-subnav-btn { transition: none; }
 }
 
 /* =========================================================================
@@ -3838,45 +3827,10 @@ body {
 }
 
 /* Tabs Navigation */
-.ps-nav-tabs-bar {
-  display: flex;
-  align-items: center;
-  gap: 28px;
-  border-bottom: 1.5px solid #E2E8F0;
-  margin-bottom: 20px;
-}
 
-.ps-tab-btn {
-  background: none;
-  border: none;
-  padding: 12px 2px 14px 2px;
-  font-size: 0.92rem;
-  font-weight: 600;
-  color: #64748B;
-  cursor: pointer;
-  position: relative;
-  transition: all 0.2s ease;
-}
 
-.ps-tab-btn:hover {
-  color: #0F172A;
-}
 
-.ps-tab-btn.active {
-  color: #C61E2F;
-  font-weight: 800;
-}
 
-.ps-tab-btn.active::after {
-  content: '';
-  position: absolute;
-  bottom: -1.5px;
-  left: 0;
-  right: 0;
-  height: 2.5px;
-  background-color: #C61E2F;
-  border-radius: 2px 2px 0 0;
-}
 
 /* Filters Bar */
 .ps-filter-bar {
@@ -3949,30 +3903,8 @@ body {
   margin-bottom: 24px;
 }
 
-.ps-table {
-  width: 100%;
-  border-collapse: collapse;
-  text-align: left;
-}
 
-.ps-table th {
-  padding: 13px 18px;
-  font-size: 0.78rem;
-  font-weight: 700;
-  color: #64748B;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-  background-color: #F8FAFC;
-  border-bottom: 1px solid #E2E8F0;
-}
 
-.ps-table td {
-  padding: 14px 18px;
-  font-size: 0.86rem;
-  color: #1E293B;
-  border-bottom: 1px solid #F1F5F9;
-  vertical-align: middle;
-}
 
 .ps-table-row {
   cursor: pointer;
@@ -5760,4 +5692,125 @@ body[data-theme="dark"] .mb-modal-footer {
   .mb-btn-submit {
     width: 100%;
   }
+}
+
+/* =========================================================================
+   SHARED COMPONENTS (Phase 2): one data table, one KPI card, one select
+   ========================================================================= */
+.amc-data-table,
+.ps-table,
+.dash-recent-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.84rem;
+  text-align: left;
+}
+
+.amc-data-table th,
+.ps-table th,
+.dash-recent-table th {
+  padding: 10px 12px;
+  text-align: left;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--text-label);
+  border-bottom: 1.5px solid var(--border-subtle);
+  white-space: nowrap;
+}
+
+.amc-data-table th .sort-arrows {
+  font-size: 0.7rem;
+  color: #64748B;
+  margin-left: 2px;
+}
+
+.amc-data-table td,
+.ps-table td,
+.dash-recent-table td {
+  padding: 12px;
+  color: var(--text-main);
+  border-bottom: 1px solid var(--border-subtle);
+  vertical-align: middle;
+}
+
+.amc-data-table tbody tr:hover,
+.ps-table tbody tr:hover,
+.dash-recent-table tbody tr:hover {
+  background-color: #F8FAFC;
+}
+
+.amc-data-table tr.selected-row,
+.ps-table tr.selected {
+  background-color: #FFF0F2;
+}
+
+.amc-data-table td.bold { font-weight: 700; }
+
+/* KPI card used by Pemandu (and any module that wants a plain number card) */
+.metric-card-box {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 16px 18px;
+  background: #FFFFFF;
+  border: 1px solid var(--border-card);
+  border-radius: var(--radius-md);
+}
+.metric-box-label { font-size: 0.82rem; font-weight: 600; color: var(--text-label); }
+.metric-box-val {
+  font-size: 1.75rem;
+  font-weight: 800;
+  line-height: 1.2;
+  color: var(--text-main);
+  font-variant-numeric: tabular-nums;
+}
+.metric-box-hint { font-size: 0.78rem; color: var(--text-label); }
+
+/* Dropdown filters in toolbars */
+.topbar-select-field {
+  height: 38px;
+  padding: 0 32px 0 12px;
+  background-color: #FFFFFF;
+  border: 1px solid var(--border-card);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-sans);
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--text-main);
+  cursor: pointer;
+}
+.topbar-select-field:focus-visible,
+.set-tab-btn:focus-visible {
+  outline: 3px solid rgba(198, 30, 47, 0.45);
+  outline-offset: 2px;
+}
+
+/* Empty and overflow states for the live Misi Aktif card */
+.dash-misi-empty {
+  padding: 24px 4px;
+  font-size: 0.88rem;
+  line-height: 1.5;
+  color: var(--text-label);
+}
+.dash-misi-more {
+  margin-top: 10px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-label);
+}
+
+/* ---------------------------------------------------------------------------
+   Partner sign-in (Rakan ambulans): a partner sees only their own portal.
+   Data is protected by row level security and the API; this just removes the
+   HQ navigation they have no use for.
+   --------------------------------------------------------------------------- */
+body.partner-mode #portalNav .nav-item-btn:not([data-hub="portal-rakan"]),
+body.partner-mode #portalSubnav,
+body.partner-mode .topbar-search-wrapper,
+body.partner-mode #portalNotificationBtn {
+  display: none !important;
+}
+/* On a real database the HQ staff manage partners under Krew & Rakan; the partner's own portal is not theirs */
+body.hq-live #portalNav .nav-item-btn[data-hub="portal-rakan"] {
+  display: none;
 }

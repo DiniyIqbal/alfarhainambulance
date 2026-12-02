@@ -267,176 +267,15 @@
         <div class="sidebar-tag-amc">PORTAL OPERASI AMC</div>
       </div>
 
-      <!-- Navigation Menu (Grouped cleanly by operational workflow) -->
-      <nav class="sidebar-nav-container">
-        <div class="nav-group-label">OPERASI UTAMA</div>
+      <!-- Navigation is generated from src/portal/portalNav.js (single source of truth) -->
+      <nav class="sidebar-nav-container" id="portalNav" aria-label="Menu utama"></nav>
 
-        <button class="nav-item-btn active" data-target="dashboardView">
-          <span class="nav-item-icon">
-            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
-              <polyline points="9 22 9 12 15 12 15 22"></polyline>
-            </svg>
-          </span>
-          <span class="nav-item-label">Dashboard</span>
-        </button>
-
-        <button class="nav-item-btn" data-target="pengurusanTempahanView" id="navBtnPengurusanTempahan">
-          <span class="nav-item-icon">
-            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
-              <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
-              <line x1="16" y1="2" x2="16" y2="6"></line>
-              <line x1="8" y1="2" x2="8" y2="6"></line>
-              <line x1="3" y1="10" x2="21" y2="10"></line>
-            </svg>
-          </span>
-          <span class="nav-item-label">Tempahan</span>
-          <span class="nav-badge-pill" id="badgePendingBookings" style="display:none;background:#c61e2f;color:#fff;font-size:0.7rem;font-weight:700;padding:2px 7px;border-radius:12px;margin-left:auto;">0</span>
-        </button>
-
-        <button class="nav-item-btn" data-target="dispatchView">
-          <span class="nav-item-icon">
-            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
-              <line x1="22" y1="2" x2="11" y2="13"></line>
-              <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
-            </svg>
-          </span>
-          <span class="nav-item-label">Dispatch &amp; Kiraan</span>
-        </button>
-
-        <button class="nav-item-btn" data-target="petaFleetView">
-          <span class="nav-item-icon">
-            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
-              <polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"></polygon>
-              <line x1="8" y1="2" x2="8" y2="18"></line>
-              <line x1="16" y1="6" x2="16" y2="22"></line>
-            </svg>
-          </span>
-          <span class="nav-item-label">Peta &amp; Fleet</span>
-        </button>
-
-        <button class="nav-item-btn" data-target="rekodPerjalananView">
-          <span class="nav-item-icon">
-            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
-              <polyline points="14 2 14 8 20 8"></polyline>
-              <line x1="16" y1="13" x2="8" y2="13"></line>
-              <line x1="16" y1="17" x2="8" y2="17"></line>
-              <polyline points="10 9 9 9 8 9"></polyline>
-            </svg>
-          </span>
-          <span class="nav-item-label">Rekod Perjalanan</span>
-        </button>
-
-        <div class="nav-group-label" style="margin-top: 10px;">KREW, RAKAN &amp; SERVIS</div>
-
-        <button class="nav-item-btn" data-target="pemanduView" id="navBtnPemandu">
-          <span class="nav-item-icon">
-            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
-              <circle cx="9" cy="7" r="4"></circle>
-              <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
-              <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
-            </svg>
-          </span>
-          <span class="nav-item-label">Pemandu</span>
-          <span class="nav-badge-pill" id="badgePendingDrivers" style="display:none;background:#c61e2f;color:#fff;font-size:0.7rem;font-weight:700;padding:2px 7px;border-radius:12px;margin-left:auto;">0</span>
-        </button>
-
-        <button class="nav-item-btn" data-target="rakanAmbulansView" id="navBtnRakanAmbulans">
-          <span class="nav-item-icon">
-            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path>
-              <circle cx="9" cy="7" r="4"></circle>
-              <path d="M22 21v-2a4 4 0 0 0-3-3.87"></path>
-              <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
-            </svg>
-          </span>
-          <span class="nav-item-label">Rakan Ambulans</span>
-          <span class="nav-badge-pill" id="badgePendingPartners" style="display:inline-flex;background:#c61e2f;color:#fff;font-size:0.7rem;font-weight:700;padding:2px 7px;border-radius:12px;margin-left:auto;">2</span>
-        </button>
-
-        <button class="nav-item-btn" data-target="partnerPortalView" id="navBtnPartnerPortal">
-          <span class="nav-item-icon">
-            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
-              <rect x="2" y="7" width="20" height="14" rx="2" ry="2"></rect>
-              <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"></path>
-            </svg>
-          </span>
-          <span class="nav-item-label">Portal Rakan (B2B)</span>
-        </button>
-
-        <button class="nav-item-btn" data-target="perkhidmatanServisView" id="navBtnPerkhidmatanServis">
-          <span class="nav-item-icon">
-            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
-              <rect x="2" y="7" width="20" height="14" rx="2" ry="2"></rect>
-              <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"></path>
-              <line x1="12" y1="11" x2="12" y2="17"></line>
-              <line x1="9" y1="14" x2="15" y2="14"></line>
-            </svg>
-          </span>
-          <span class="nav-item-label">Perkhidmatan &amp; Servis</span>
-        </button>
-
-        <button class="nav-item-btn" data-target="katalogArmadaView" id="navBtnKatalogArmada">
-          <span class="nav-item-icon">
-            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path>
-              <polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline>
-              <line x1="12" y1="22.08" x2="12" y2="12"></line>
-            </svg>
-          </span>
-          <span class="nav-item-label">Katalog &amp; Armada</span>
-        </button>
-
-        <div class="nav-group-label" style="margin-top: 10px;">KEWANGAN &amp; ORGANISASI</div>
-
-        <button class="nav-item-btn" data-target="hasilInvoisView">
-          <span class="nav-item-icon">
-            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
-              <line x1="18" y1="20" x2="18" y2="10"></line>
-              <line x1="12" y1="20" x2="12" y2="4"></line>
-              <line x1="6" y1="20" x2="6" y2="14"></line>
-            </svg>
-          </span>
-          <span class="nav-item-label">Hasil &amp; Invois</span>
-        </button>
-
-        <button class="nav-item-btn" data-target="bayaranTunaiView" id="navBtnBayaranTunai">
-          <span class="nav-item-icon">
-            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
-              <rect x="2" y="6" width="20" height="12" rx="2"></rect>
-              <circle cx="12" cy="12" r="2.5"></circle>
-              <path d="M6 12h.01M18 12h.01"></path>
-            </svg>
-          </span>
-          <span class="nav-item-label">Bayaran Tunai</span>
-        </button>
-
-        <button class="nav-item-btn" data-target="cawanganView">
-          <span class="nav-item-icon">
-            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M3 21h18"></path>
-              <path d="M5 21V7l8-4v18"></path>
-              <path d="M19 21V11l-6-4"></path>
-              <path d="M9 9h1"></path>
-              <path d="M9 13h1"></path>
-              <path d="M9 17h1"></path>
-            </svg>
-          </span>
-          <span class="nav-item-label">Cawangan</span>
-        </button>
-
-        <button class="nav-item-btn" data-target="tetapanView">
-          <span class="nav-item-icon">
-            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
-              <circle cx="12" cy="12" r="3"></circle>
-              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
-            </svg>
-          </span>
-          <span class="nav-item-label">Tetapan</span>
-        </button>
-      </nav>
+      <!-- Pending counts written by the feature modules; portalNav.js copies them into the visible badges -->
+      <div id="legacyNavBadges" hidden>
+        <span id="badgePendingBookings" style="display:none">0</span>
+        <span id="badgePendingDrivers" style="display:none">0</span>
+        <span id="badgePendingPartners" style="display:none">0</span>
+      </div>
 
       <!-- Sidebar Bottom Profile Card -->
       <div class="sidebar-user-bottom-box">
@@ -452,7 +291,6 @@
           <span>Pusat Kawalan Ambulans</span>
         </div>
       </div>
-      <div class="sidebar-page-subcode">02 - Dashboard</div>
     </aside>
 
     <!-- =======================================================================
@@ -463,11 +301,7 @@
       <!-- Topbar Header -->
       <header class="portal-topbar">
         <div class="topbar-left-meta">
-          <div class="topbar-breadcrumb" id="topbarBreadcrumb">
-            <span class="crumb-parent">Portal Operasi</span>
-            <span class="crumb-divider">/</span>
-            <span class="crumb-current" id="crumbCurrentView">Dashboard</span>
-          </div>
+          <nav class="topbar-subnav" id="portalSubnav" aria-label="Bahagian" hidden></nav>
         </div>
 
         <div class="topbar-right-controls">
@@ -511,11 +345,9 @@
             <div>
               <div class="view-title-wrap">
                 <h2 class="view-main-title">Tetapan Portal</h2>
-                <span class="badge-data-contoh">OPERASI LANGSUNG</span>
               </div>
               <p class="view-subtitle">Urus paparan, notifikasi dan pilihan operasi.</p>
             </div>
-            <div class="view-header-code">08 · Tetapan</div>
           </div>
 
           <!-- Settings Tab Navigation -->
@@ -838,7 +670,6 @@
             <div>
               <div class="view-title-wrap">
                 <h2 class="view-main-title">Pengurusan Dispatch</h2>
-                <span class="badge-data-contoh">OPERASI LANGSUNG</span>
               </div>
               <p class="view-subtitle">Sediakan tugasan dan semak sumber sebelum penghantaran.</p>
             </div>
@@ -851,7 +682,6 @@
                 </svg>
                 <span>Simpan Draf</span>
               </button>
-              <div class="view-header-code">04 · Dispatch</div>
             </div>
           </div>
 
@@ -920,7 +750,7 @@
                           <line x1="3" y1="10" x2="21" y2="10"></line>
                         </svg>
                       </span>
-                      <input type="text" class="form-input-element icon-padded" id="dispatchTarikh" value="20 Okt 2026">
+                      <input type="text" class="form-input-element icon-padded" id="dispatchTarikh" value="">
                     </div>
                   </div>
 
@@ -933,7 +763,7 @@
                           <polyline points="12 6 12 12 16 14"></polyline>
                         </svg>
                       </span>
-                      <input type="text" class="form-input-element icon-padded" id="dispatchMasa" value="16:00">
+                      <input type="text" class="form-input-element icon-padded" id="dispatchMasa" value="">
                     </div>
                   </div>
                 </div>
@@ -1096,7 +926,7 @@
                       <line x1="16" y1="2" x2="16" y2="6"></line>
                       <line x1="8" y1="2" x2="8" y2="6"></line>
                     </svg>
-                    <span>20 Okt 2026 · 16:00</span>
+                    <span id="dispatchSummaryWhen">—</span>
                   </div>
                 </div>
 
@@ -1259,7 +1089,6 @@
             <div>
               <div class="view-title-wrap">
                 <h2 class="view-main-title">Pengurusan Tempahan</h2>
-                <span class="badge-data-contoh">PUSAT OPERASI AFAMS</span>
               </div>
               <p class="view-subtitle">Semak permohonan, luluskan, tolak, agihkan ambulans &amp; krew, dan pantau perjalanan.</p>
             </div>
@@ -1274,7 +1103,6 @@
                 </span>
                 <span>Tempahan Manual</span>
               </button>
-              <div class="view-header-code">03 · Tempahan</div>
             </div>
           </div>
 
@@ -1402,23 +1230,23 @@
                   <span class="tab-count-badge" id="tabCountAll">0</span>
                 </button>
                 <button type="button" class="booking-status-tab-btn" data-tab="menunggu_kelulusan">
-                  <span>⏳ Menunggu Kelulusan</span>
+                  <span>Menunggu Kelulusan</span>
                   <span class="tab-count-badge amber" id="tabCountPending">0</span>
                 </button>
                 <button type="button" class="booking-status-tab-btn" data-tab="menunggu_agihan">
-                  <span>📋 Perlu Agihan</span>
+                  <span>Perlu Agihan</span>
                   <span class="tab-count-badge blue" id="tabCountApproved">0</span>
                 </button>
                 <button type="button" class="booking-status-tab-btn" data-tab="sedang_misi">
-                  <span>🚑 Dalam Misi / Aktif</span>
+                  <span>Dalam Misi / Aktif</span>
                   <span class="tab-count-badge teal" id="tabCountActive">0</span>
                 </button>
                 <button type="button" class="booking-status-tab-btn" data-tab="selesai">
-                  <span>✅ Selesai</span>
+                  <span>Selesai</span>
                   <span class="tab-count-badge green" id="tabCountCompleted">0</span>
                 </button>
                 <button type="button" class="booking-status-tab-btn" data-tab="batal_tolak">
-                  <span>✕ Dibatalkan / Ditolak</span>
+                  <span>Dibatalkan / Ditolak</span>
                   <span class="tab-count-badge" id="tabCountCancelled">0</span>
                 </button>
               </div>
@@ -1462,285 +1290,7 @@
 
         </section>
 
-<section class="portal-view-section" id="rekodPerjalananView">
-          
-          <!-- View Title Header -->
-          <div class="view-header-row">
-            <div>
-              <div class="view-title-wrap">
-                <h2 class="view-main-title">Rekod Perjalanan</h2>
-                <span class="badge-data-contoh">OPERASI LANGSUNG</span>
-              </div>
-              <p class="view-subtitle">Semak sejarah, status dan butiran setiap tugasan.</p>
-            </div>
-            
-            <!-- Filter Bar Right -->
-            <div class="records-filter-controls-right">
-              <div class="select-wrapper-custom">
-                <select class="form-select-element mini" id="filterRecordBranch">
-                  <option value="all" selected>Semua cawangan</option>
-                  <option value="kok_lanas">Kok Lanas HQ</option>
-                  <option value="raub">Cawangan Raub</option>
-                  <option value="jeli">Jeli</option>
-                  <option value="machang">Machang</option>
-                </select>
-              </div>
 
-              <div class="date-range-pill-filter">
-                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="#526966" stroke-width="2">
-                  <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
-                  <line x1="16" y1="2" x2="16" y2="6"></line>
-                  <line x1="8" y1="2" x2="8" y2="6"></line>
-                </svg>
-                <span>1 – 20 Okt 2026</span>
-              </div>
-
-              <button type="button" class="btn-export-records" id="btnExportRecordsCsv">
-                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2">
-                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-                  <polyline points="7 10 12 15 17 10"></polyline>
-                  <line x1="12" y1="15" x2="12" y2="3"></line>
-                </svg>
-                <span>Eksport</span>
-              </button>
-            </div>
-          </div>
-
-          <!-- 4 KPI Stat Cards Row -->
-          <div class="records-kpi-quad-grid">
-            
-            <!-- Card 1: Jumlah Rekod -->
-            <div class="kpi-card-metric">
-              <div class="kpi-icon-round teal">
-                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#007D77" stroke-width="2">
-                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
-                  <polyline points="14 2 14 8 20 8"></polyline>
-                </svg>
-              </div>
-              <div class="kpi-metric-texts">
-                <span class="kpi-metric-title">Jumlah rekod</span>
-                <span class="kpi-metric-hero" id="kpiCountTotal">24</span>
-                <span class="kpi-metric-sub">Dalam tempoh dipilih</span>
-              </div>
-            </div>
-
-            <!-- Card 2: Selesai -->
-            <div class="kpi-card-metric">
-              <div class="kpi-icon-round green">
-                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#10B981" stroke-width="2.2">
-                  <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
-                  <polyline points="22 4 12 14.01 9 11.01"></polyline>
-                </svg>
-              </div>
-              <div class="kpi-metric-texts">
-                <span class="kpi-metric-title">Selesai</span>
-                <span class="kpi-metric-hero" id="kpiCountSelesai">20</span>
-                <span class="kpi-metric-sub">83% daripada jumlah</span>
-              </div>
-            </div>
-
-            <!-- Card 3: Aktif -->
-            <div class="kpi-card-metric">
-              <div class="kpi-icon-round cyan">
-                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#0EA5E9" stroke-width="2.2">
-                  <line x1="22" y1="2" x2="11" y2="13"></line>
-                  <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
-                </svg>
-              </div>
-              <div class="kpi-metric-texts">
-                <span class="kpi-metric-title">Aktif</span>
-                <span class="kpi-metric-hero" id="kpiCountAktif">1</span>
-                <span class="kpi-metric-sub">4% daripada jumlah</span>
-              </div>
-            </div>
-
-            <!-- Card 4: 3 rekod lain -->
-            <div class="kpi-card-metric">
-              <div class="kpi-icon-round slate">
-                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#526966" stroke-width="2">
-                  <circle cx="12" cy="12" r="1"></circle>
-                  <circle cx="19" cy="12" r="1"></circle>
-                  <circle cx="5" cy="12" r="1"></circle>
-                </svg>
-              </div>
-              <div class="kpi-metric-texts">
-                <span class="kpi-metric-title">3 rekod lain</span>
-                <span class="kpi-metric-hero" id="kpiCountOther">3</span>
-                <span class="kpi-metric-sub">Draf 2 · Dibatalkan 1</span>
-              </div>
-            </div>
-
-          </div>
-
-          <!-- Main Content Grid: Records Table + Right Summary Drawer -->
-          <div class="records-content-split-grid">
-            
-            <!-- Left Main Table Card -->
-            <div class="records-table-card portal-card">
-              
-              <!-- Card Header & Status Pills -->
-              <div class="table-card-top-bar">
-                <h3 class="card-heading">Senarai Rekod Perjalanan</h3>
-                <div class="table-card-actions">
-                  <div class="table-search-box">
-                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="#526966" stroke-width="2">
-                      <circle cx="11" cy="11" r="8"></circle>
-                      <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-                    </svg>
-                    <input type="text" id="recordSearchFilterInput" placeholder="Cari rujukan atau nombor plat...">
-                  </div>
-
-                  <div class="status-segmented-filters">
-                    <button class="status-seg-btn active" data-status="all">Semua 24</button>
-                    <button class="status-seg-btn" data-status="aktif">Aktif 1</button>
-                    <button class="status-seg-btn" data-status="selesai">Selesai 20</button>
-                    <button class="status-seg-btn" data-status="draf">Draf 2</button>
-                    <button class="status-seg-btn" data-status="dibatalkan">Dibatalkan 1</button>
-                  </div>
-                </div>
-              </div>
-
-              <!-- Data Table -->
-              <div class="records-table-scroll-container">
-                <table class="amc-data-table">
-                  <thead>
-                    <tr>
-                      <th class="sortable">Rujukan <span class="sort-arrows">↕</span></th>
-                      <th class="sortable">Tarikh <span class="sort-arrows">↕</span></th>
-                      <th class="sortable">Cawangan <span class="sort-arrows">↕</span></th>
-                      <th>Laluan</th>
-                      <th class="sortable">Ambulans <span class="sort-arrows">↕</span></th>
-                      <th class="sortable">Status <span class="sort-arrows">↕</span></th>
-                      <th>Jumlah</th>
-                      <th>Tindakan</th>
-                    </tr>
-                  </thead>
-                  <tbody id="recordsTableBody">
-                    <!-- Populated dynamically via portal.js -->
-                  </tbody>
-                </table>
-              </div>
-
-              <!-- Pagination Footer -->
-              <div class="table-pagination-footer">
-                <span class="pagination-count-label" id="paginationCountLabel">1 – 8 daripada 24 rekod</span>
-                <div class="pagination-controls-row">
-                  <button class="page-arrow-btn" id="btnPagePrev" disabled>&lsaquo;</button>
-                  <button class="page-num-btn active">1</button>
-                  <button class="page-num-btn">2</button>
-                  <button class="page-num-btn">3</button>
-                  <button class="page-arrow-btn" id="btnPageNext">&rsaquo;</button>
-                </div>
-              </div>
-
-            </div>
-
-            <!-- Right Detail Drawer: Ringkasan AMC-1043 -->
-            <div class="records-drawer-card portal-card" id="recordDrawerCard">
-              <div class="drawer-header-row">
-                <h3 class="card-heading" id="drawerRefTitle">Ringkasan AMC-1043</h3>
-                <button type="button" class="drawer-close-btn" id="closeRecordDrawerBtn">&times;</button>
-              </div>
-
-              <div class="drawer-status-badge-row">
-                <span class="badge-status-pill amber" id="drawerStatusBadge">● Menuju lokasi</span>
-                <span class="drawer-timestamp-txt" id="drawerTimestamp">20 Okt 2026, 10:24</span>
-              </div>
-
-              <!-- Key Meta Items -->
-              <div class="drawer-meta-list">
-                <div class="drawer-meta-item">
-                  <span class="meta-label">Ambulans</span>
-                  <span class="meta-val bold" id="drawerAmbulancePlate">VPQ 7606</span>
-                </div>
-                <div class="drawer-meta-item">
-                  <span class="meta-label">Cawangan</span>
-                  <span class="meta-val" id="drawerBranch">Kok Lanas HQ</span>
-                </div>
-                <div class="drawer-meta-item">
-                  <span class="meta-label">Laluan</span>
-                  <span class="meta-val" id="drawerRoute">Kota Bharu &rarr; HRPZ II</span>
-                </div>
-              </div>
-
-              <!-- Garis Masa Tugasan -->
-              <div class="drawer-section-block">
-                <h4 class="drawer-block-title">Garis Masa Tugasan</h4>
-                <div class="drawer-timeline-stack">
-                  <div class="timeline-step completed">
-                    <span class="timeline-bullet"></span>
-                    <div class="timeline-texts">
-                      <span class="step-title">Tugasan diterima</span>
-                      <span class="step-time" id="tlTimeReceived">20 Okt 2026, 10:24</span>
-                    </div>
-                  </div>
-                  <div class="timeline-step active">
-                    <span class="timeline-bullet"></span>
-                    <div class="timeline-texts">
-                      <span class="step-title">Menuju lokasi</span>
-                      <span class="step-time" id="tlTimeEnRoute">20 Okt 2026, 10:28</span>
-                    </div>
-                  </div>
-                  <div class="timeline-step pending">
-                    <span class="timeline-bullet"></span>
-                    <div class="timeline-texts">
-                      <span class="step-title">Di lokasi</span>
-                      <span class="step-time">—</span>
-                    </div>
-                  </div>
-                  <div class="timeline-step pending">
-                    <span class="timeline-bullet"></span>
-                    <div class="timeline-texts">
-                      <span class="step-title">Selesai</span>
-                      <span class="step-time">—</span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <!-- Anggaran Perbelanjaan -->
-              <div class="drawer-section-block">
-                <h4 class="drawer-block-title">Anggaran Perbelanjaan</h4>
-                <div class="drawer-cost-list">
-                  <div class="cost-item">
-                    <span>Kadar asas</span>
-                    <span id="drawerCostBase">RM250.00</span>
-                  </div>
-                  <div class="cost-item">
-                    <span>Lebihan jarak (1.3 km × RM3)</span>
-                    <span id="drawerCostKm">RM3.90</span>
-                  </div>
-                  <div class="cost-item">
-                    <span>Pakej PPP</span>
-                    <span id="drawerCostPackage">RM200.00</span>
-                  </div>
-                  <div class="cost-item">
-                    <span>Tangki oksigen × 1</span>
-                    <span id="drawerCostEquipment">RM50.00</span>
-                  </div>
-                  <div class="drawer-cost-divider"></div>
-                  <div class="cost-total-row">
-                    <span class="total-title">Jumlah (Anggaran)</span>
-                    <span class="total-price" id="drawerCostTotal">RM503.90</span>
-                  </div>
-                </div>
-              </div>
-
-              <!-- Full Details Button -->
-              <button type="button" class="btn-drawer-full-action" id="btnOpenFullBookingModal">
-                <span>Lihat Butiran Penuh</span>
-                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
-                  <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
-                  <polyline points="15 3 21 3 21 9"></polyline>
-                  <line x1="10" y1="14" x2="21" y2="3"></line>
-                </svg>
-              </button>
-
-            </div>
-
-          </div>
-
-        </section>
 
         <!-- ===================================================================
              VIEW 4: PENGURUSAN CAWANGAN (SCREENSHOT 4)
@@ -1752,7 +1302,6 @@
             <div>
               <div class="view-title-wrap">
                 <h2 class="view-main-title">Pengurusan Cawangan</h2>
-                <span class="badge-data-contoh">OPERASI LANGSUNG</span>
               </div>
               <p class="view-subtitle">Gambaran operasi mengikut pusat dan kawasan.</p>
             </div>
@@ -1795,8 +1344,8 @@
                 </svg>
               </div>
               <div class="kpi-metric-texts">
-                <span class="kpi-metric-hero">2 <span class="hero-unit">cawangan contoh</span></span>
-                <span class="kpi-metric-sub">Dua cawangan dipaparkan sebagai contoh reka bentuk.</span>
+                <span class="kpi-metric-hero"><span id="branchKpiBranches">0</span> <span class="hero-unit">cawangan</span></span>
+                <span class="kpi-metric-sub">Pangkalan operasi berdaftar.</span>
               </div>
             </div>
 
@@ -1810,8 +1359,8 @@
                 </svg>
               </div>
               <div class="kpi-metric-texts">
-                <span class="kpi-metric-hero">2 <span class="hero-unit">ambulans</span></span>
-                <span class="kpi-metric-sub">Jumlah ambulans di cawangan contoh.</span>
+                <span class="kpi-metric-hero"><span id="branchKpiVans">0</span> <span class="hero-unit">ambulans</span></span>
+                <span class="kpi-metric-sub">Jumlah ambulans di semua cawangan.</span>
               </div>
             </div>
 
@@ -1823,7 +1372,7 @@
                 </svg>
               </div>
               <div class="kpi-metric-texts">
-                <span class="kpi-metric-hero">1 <span class="hero-unit">unit bersedia</span></span>
+                <span class="kpi-metric-hero"><span id="branchKpiStandby">0</span> <span class="hero-unit">unit bersedia</span></span>
                 <span class="kpi-metric-sub">Dalam keadaan sedia ditugaskan.</span>
               </div>
             </div>
@@ -2018,7 +1567,6 @@
             <div class="portal-card branch-summary-table-panel">
               <div class="table-card-top-bar">
                 <h3 class="card-heading">Ringkasan Operasi Cawangan</h3>
-                <span class="view-header-code">07 · Cawangan</span>
               </div>
 
               <div class="records-table-scroll-container">
@@ -2120,7 +1668,6 @@
             <div>
               <div class="view-title-wrap">
                 <h2 class="view-main-title">Gambaran Keseluruhan Operasi</h2>
-                <span class="badge-data-contoh">OPERASI LANGSUNG</span>
               </div>
               <p class="view-subtitle">Pantau armada, perjalanan dan hasil dalam satu paparan.</p>
             </div>
@@ -2140,7 +1687,7 @@
                   <line x1="8" y1="2" x2="8" y2="6"></line>
                   <line x1="3" y1="10" x2="21" y2="10"></line>
                 </svg>
-                <span>20 Okt 2026</span>
+                <span id="dashTodayLabel">—</span>
               </div>
 
               <button type="button" class="dash-export-btn" id="btnExportDashboardReport" title="Eksport Laporan Operasi">
@@ -2169,8 +1716,8 @@
               </div>
               <div class="dash-metric-content">
                 <span class="dash-metric-label">Jumlah Ambulans</span>
-                <span class="dash-metric-number" id="dashMetricTotalVans">2</span>
-                <span class="dash-metric-caption">2 cawangan</span>
+                <span class="dash-metric-number" id="dashMetricTotalVans">0</span>
+                <span class="dash-metric-caption" id="dashCapVans">&nbsp;</span>
               </div>
             </div>
 
@@ -2184,8 +1731,8 @@
               </div>
               <div class="dash-metric-content">
                 <span class="dash-metric-label">Dalam Perjalanan</span>
-                <span class="dash-metric-number" id="dashMetricActiveMissions">1</span>
-                <span class="dash-metric-caption">1 misi aktif</span>
+                <span class="dash-metric-number" id="dashMetricActiveMissions">0</span>
+                <span class="dash-metric-caption" id="dashCapActive">&nbsp;</span>
               </div>
             </div>
 
@@ -2199,7 +1746,7 @@
               </div>
               <div class="dash-metric-content">
                 <span class="dash-metric-label">Ambulans Bersedia</span>
-                <span class="dash-metric-number" id="dashMetricStandbyVans">1</span>
+                <span class="dash-metric-number" id="dashMetricStandbyVans">0</span>
                 <span class="dash-metric-caption">Sedia menerima tugasan</span>
               </div>
             </div>
@@ -2215,8 +1762,8 @@
               </div>
               <div class="dash-metric-content">
                 <span class="dash-metric-label">Hasil Hari Ini</span>
-                <span class="dash-metric-number" id="dashMetricTodayRevenue">RM1,540</span>
-                <span class="dash-metric-caption">4 perjalanan selesai</span>
+                <span class="dash-metric-number" id="dashMetricTodayRevenue">RM0.00</span>
+                <span class="dash-metric-caption" id="dashCapRevenue">&nbsp;</span>
               </div>
             </div>
           </div>
@@ -2248,93 +1795,17 @@
                 <div id="dashboardArmadaMap"></div>
               </div>
               <div class="dash-map-watermark-note">
-                Ilustrasi peta • bukan GPS sebenar
+                Kedudukan pangkalan ambulans • bukan GPS langsung
               </div>
             </div>
 
-            <!-- Right: Misi Aktif -->
+            <!-- Right: Misi Aktif (rendered by renderDashboardMission in portal.js) -->
             <div class="dash-misi-card">
               <div class="dash-misi-head-row">
                 <h3 class="dash-card-title">Misi Aktif</h3>
-                <span class="dash-misi-badge">1 misi</span>
+                <span class="dash-misi-badge" id="dashMisiBadge">0 misi</span>
               </div>
-
-              <!-- Unit Plate & Status -->
-              <div class="dash-misi-van-row">
-                <div class="dash-misi-van-left">
-                  <span style="font-size: 1.2rem;">🚑</span>
-                  <span>VPQ 7606</span>
-                </div>
-                <div class="dash-misi-status-pill">
-                  Menuju lokasi
-                </div>
-              </div>
-
-              <!-- Route Path Stops -->
-              <div class="dash-misi-route-path">
-                <div class="dash-route-node">
-                  <strong>Kok Lanas HQ</strong>
-                </div>
-                <div class="dash-route-node">
-                  <span>Pengambilan •</span> <strong>Kota Bharu</strong>
-                </div>
-                <div class="dash-route-node">
-                  <span>Destinasi •</span> <strong>HRPZ II</strong>
-                </div>
-              </div>
-
-              <!-- ETA & Distance Stats -->
-              <div class="dash-misi-eta-stats">
-                <div class="eta-stat-item">
-                  <div class="eta-stat-icon">⏱️</div>
-                  <div class="eta-stat-meta">
-                    <span class="eta-stat-label">ETA</span>
-                    <span class="eta-stat-val">12 min</span>
-                  </div>
-                </div>
-                <div class="eta-stat-item">
-                  <div class="eta-stat-icon">📍</div>
-                  <div class="eta-stat-meta">
-                    <span class="eta-stat-label">Baki</span>
-                    <span class="eta-stat-val">8.2 km</span>
-                  </div>
-                </div>
-              </div>
-
-              <!-- Stepper Progress Tracker -->
-              <div class="dash-misi-stepper-tracker">
-                <div class="misi-step-unit completed">
-                  <div class="misi-step-dot"></div>
-                  <span>Diterima</span>
-                </div>
-                <div class="misi-step-unit active">
-                  <div class="misi-step-dot"></div>
-                  <span>Menuju</span>
-                </div>
-                <div class="misi-step-unit">
-                  <div class="misi-step-dot"></div>
-                  <span>Di lokasi</span>
-                </div>
-                <div class="misi-step-unit">
-                  <div class="misi-step-dot"></div>
-                  <span>Transit</span>
-                </div>
-                <div class="misi-step-unit">
-                  <div class="misi-step-dot"></div>
-                  <span>Selesai</span>
-                </div>
-              </div>
-
-              <!-- Primary CTA Button -->
-              <button type="button" class="btn-dash-lihat-misi" id="btnDashLihatMisi">
-                Lihat Misi
-              </button>
-
-              <!-- Caution Note -->
-              <div class="dash-misi-caution-alert">
-                <span>⚠️</span>
-                <span><strong>Perlu perhatian:</strong> Semak peralatan sebelum tugasan seterusnya.</span>
-              </div>
+              <div id="dashMisiBody"></div>
             </div>
           </div>
 
@@ -2367,32 +1838,7 @@
                     <th>Jumlah</th>
                   </tr>
                 </thead>
-                <tbody id="dashRecentTripsTableBody">
-                  <tr>
-                    <td><strong>AMC-1043</strong></td>
-                    <td>Kok Lanas HQ</td>
-                    <td>Kok Lanas &rarr; HRPZ II</td>
-                    <td>VPQ 7606</td>
-                    <td><span class="dash-status-badge amber">Menuju lokasi</span></td>
-                    <td><strong>RM503.90</strong></td>
-                  </tr>
-                  <tr>
-                    <td><strong>AMC-1042</strong></td>
-                    <td>Raub</td>
-                    <td>Raub &rarr; Hospital Kuala Lipis</td>
-                    <td>DFG 7606</td>
-                    <td><span class="dash-status-badge green">Selesai</span></td>
-                    <td><strong>RM452.50</strong></td>
-                  </tr>
-                  <tr>
-                    <td><strong>AMC-1041</strong></td>
-                    <td>Kok Lanas HQ</td>
-                    <td>Machang &rarr; Hospital Machang</td>
-                    <td>VPQ 7606</td>
-                    <td><span class="dash-status-badge green">Selesai</span></td>
-                    <td><strong>RM300.00</strong></td>
-                  </tr>
-                </tbody>
+                <tbody id="dashRecentTripsTableBody"></tbody>
               </table>
             </div>
           </div>
@@ -2407,11 +1853,9 @@
             <div>
               <div class="view-title-wrap">
                 <h2 class="view-main-title">Peta Radar &amp; Telemetri Armada</h2>
-                <span class="badge-data-contoh">GPS RADAR</span>
               </div>
               <p class="view-subtitle">Penjejakan langsung posisi kenderaan dan status pergerakan ambulans.</p>
             </div>
-            <div class="view-header-code">02 · Peta &amp; Fleet</div>
           </div>
 
           <div class="radar-map-viewport">
@@ -2432,11 +1876,9 @@
             <div>
               <div class="view-title-wrap">
                 <h2 class="view-main-title">Hasil &amp; Invois Rasmi</h2>
-                <span class="badge-data-contoh">KEWANGAN</span>
               </div>
               <p class="view-subtitle">Analisis hasil tambang ambulans, pecahan kategori dan lejar invois perubatan.</p>
             </div>
-            <div class="view-header-code">05 · Hasil &amp; Invois</div>
           </div>
 
           <div class="records-kpi-quad-grid">
@@ -2444,32 +1886,32 @@
               <div class="kpi-icon-round green">💵</div>
               <div class="kpi-metric-texts">
                 <span class="kpi-metric-title">Jumlah Hasil Bulan Ini</span>
-                <span class="kpi-metric-hero" id="revMetricTotal">RM 7,850.40</span>
-                <span class="kpi-metric-sub">▲ +14.2% vs bulan lepas</span>
+                <span class="kpi-metric-hero" id="revMetricTotal">RM0.00</span>
+                <span class="kpi-metric-sub">Bayaran diterima bulan ini</span>
               </div>
             </div>
             <div class="kpi-card-metric">
               <div class="kpi-icon-round teal">🚑</div>
               <div class="kpi-metric-texts">
                 <span class="kpi-metric-title">Jumlah Misi Berjaya</span>
-                <span class="kpi-metric-hero" id="revMetricTrips">20 Selesai</span>
-                <span class="kpi-metric-sub">Kadar kejayaan 100%</span>
+                <span class="kpi-metric-hero" id="revMetricTrips">0 Selesai</span>
+                <span class="kpi-metric-sub" id="revMetricTripsSub">&nbsp;</span>
               </div>
             </div>
             <div class="kpi-card-metric">
               <div class="kpi-icon-round cyan">🏷️</div>
               <div class="kpi-metric-texts">
                 <span class="kpi-metric-title">Purata Tambang Misi</span>
-                <span class="kpi-metric-hero" id="revMetricAvgFare">RM 392.50</span>
-                <span class="kpi-metric-sub">Formula Asas RM250 + RM3/km</span>
+                <span class="kpi-metric-hero" id="revMetricAvgFare">—</span>
+                <span class="kpi-metric-sub">Purata bagi tempahan yang dibayar</span>
               </div>
             </div>
             <div class="kpi-card-metric">
               <div class="kpi-icon-round slate">🛣️</div>
               <div class="kpi-metric-texts">
                 <span class="kpi-metric-title">Jumlah Jarak Tempuh</span>
-                <span class="kpi-metric-hero" id="revMetricKm">1,420 KM</span>
-                <span class="kpi-metric-sub">Termasuk surcaj luar kawasan</span>
+                <span class="kpi-metric-hero" id="revMetricKm">0 KM</span>
+                <span class="kpi-metric-sub">Jarak perjalanan yang selesai</span>
               </div>
             </div>
           </div>
@@ -2509,11 +1951,9 @@
             <div>
               <div class="view-title-wrap">
                 <h2 class="view-main-title">Bayaran Tunai &amp; Diskaun</h2>
-                <span class="badge-data-contoh">KEWANGAN</span>
               </div>
               <p class="view-subtitle">Rekod bayaran tunai yang diterima, terbitkan resit, dan urus diskaun. Semua rekod dikawal oleh pentadbir.</p>
             </div>
-            <div class="view-header-code">06 · Bayaran Tunai</div>
           </div>
           <div id="cashPaymentRoot" class="cp-root"></div>
         </section>
@@ -2526,11 +1966,9 @@
             <div>
               <div class="view-title-wrap">
                 <h2 class="view-main-title">Tempahan Baru (Pusat Kawalan Operasi)</h2>
-                <span class="badge-data-contoh">ALIRAN DISPATCH</span>
               </div>
               <p class="view-subtitle">Kemasukan tempahan panggilan telefon &amp; kecemasan mengikut aliran: Info Pesakit &rarr; Lokasi &rarr; Kategori &rarr; Staf &rarr; Alatan &rarr; Invois.</p>
             </div>
-            <div class="view-header-code">09 · Tempahan Operasi</div>
           </div>
 
           <!-- Booking Section Switcher (Regular vs Standby Event) -->
@@ -2898,11 +2336,9 @@
             <div>
               <div class="view-title-wrap">
                 <h2 class="view-main-title">Katalog &amp; Armada Ambulans</h2>
-                <span class="badge-data-contoh">PENGURUSAN INVENTORI</span>
               </div>
               <p class="view-subtitle">Tambah, kemas kini dan padam peralatan sokongan, pakej bantuan staf dan kuantiti armada ambulans AMC.</p>
             </div>
-            <div class="view-header-code">10 · Katalog &amp; Armada</div>
           </div>
 
           <!-- Top Navigation Tabs (Equipments, Assistance, Fleet) -->
@@ -3020,7 +2456,6 @@
             <div>
               <div class="view-title-wrap">
                 <h2 class="view-main-title">Pengurusan Pemandu &amp; Jemputan</h2>
-                <span class="badge-data-contoh">MODUL PEMANDU</span>
               </div>
               <p class="view-subtitle">Urus pendaftaran pemandu baharu melalui jemputan berkod keselamatan, semakan kelulusan HQ, dan pemantauan status operasi.</p>
             </div>
@@ -3032,10 +2467,13 @@
                   <line x1="20" y1="8" x2="20" y2="14"></line>
                   <line x1="23" y1="11" x2="17" y2="11"></line>
                 </svg>
-                <span>+ Jemput Pemandu</span>
+                <span>Jemput Pemandu</span>
               </button>
             </div>
           </div>
+
+          <!-- Data source notice (demo mode, or data that failed to load) -->
+          <div id="pemanduDataNotice" class="cp-notice" role="status" hidden style="margin-bottom:16px;"></div>
 
           <!-- Pemandu Sub-Tabs -->
           <div class="settings-tabs-bar" id="pemanduTabsBar">
@@ -3498,25 +2936,6 @@
     </div>
   </div>
 
-
-  <!-- =========================================================================
-       MODAL: FULL BOOKING DETAILS MODAL (FOR "Lihat Butiran Penuh")
-       ========================================================================= -->
-  <div class="portal-modal-backdrop" id="bookingDetailModal">
-    <div class="portal-modal-box">
-      <div class="modal-header-banner">
-        <h2><span>📋</span> <span id="fullModalRef">Butiran Penuh Trip AMC-1043</span></h2>
-        <button class="modal-close-btn" id="closeBookingDetailModalBtn">&times;</button>
-      </div>
-      <div class="modal-body-scroll" id="fullModalBody">
-        <!-- Rendered dynamically -->
-      </div>
-      <div class="modal-footer-actions">
-        <button type="button" class="btn-cancel-flat" onclick="document.getElementById('bookingDetailModal').classList.remove('show')">Tutup</button>
-        <button type="button" class="btn-save-teal" id="btnPrintReceiptBtn">🖨️ Cetak Resit / Invois</button>
-      </div>
-    </div>
-  </div>
 
   <!-- =========================================================================
        MODAL 1: ADD / EDIT ADDITIONAL EQUIPMENT

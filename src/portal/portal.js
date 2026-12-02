@@ -40,10 +40,28 @@ const STAFF_ROLE_LABELS = {
   hq_finance: 'Pegawai Kewangan HQ'
 };
 
+// Partner companies sign in at the same page and see only their own portal
+const PARTNER_ROLE_LABELS = {
+  partner_admin: 'Pentadbir Rakan Ambulans',
+  partner_driver: 'Pemandu Rakan Ambulans'
+};
+
 import { fetchRoadRoute, haversineKm, estimateDurationMin } from '../services/routingService.js';
 import { playCalculateChime, playEmergencyAlertSiren, playSuccessChime } from '../utils/soundFx.js';
-import { initBookingManagementModule, renderBookingDashboard } from './bookingManagementModule.js';
+import { initBookingManagementModule, renderBookingDashboard, getBookingsSnapshot, openBookingDetailDrawer } from './bookingManagementModule.js';
+import { deriveCustomerStatus } from '../services/bookingManagementService.js';
+import { loadDriverAdminData, reviewDriver, createDriverInvitation, actOnDriverInvitation } from './driverAdminService.js';
+import {
+  PORTAL_NAV,
+  findHubForView,
+  navigatePortal,
+  renderPortalNav,
+  setActiveHub,
+  renderSubnav,
+  syncNavBadges
+} from './portalNav.js';
 import { initCashPaymentModule, renderCashPaymentView } from './cashPaymentModule.js';
+import { setPartnerSession, clearPartnerSession } from './partnerSelfPortal.js';
 
 import {
   createGoogleAmcMap as createAmcMap,
@@ -64,13 +82,9 @@ const portalState = {
     branch: 'kok_lanas',
     email: 'pengurus@alfarhain.my'
   },
-  activeTab: 'dashboardView', // 'tetapanView' | 'dispatchView' | 'rekodPerjalananView' | 'cawanganView' | 'dashboardView' | 'petaFleetView' | 'hasilInvoisView'
+  activeTab: 'dashboardView', // 'tetapanView' | 'dispatchView' | 'cawanganView' | 'dashboardView' | 'petaFleetView' | 'hasilInvoisView'
   theme: localStorage.getItem('amc_theme') || 'light',
   reduceMotion: localStorage.getItem('amc_reduce_motion') === 'true',
-  selectedRecordId: null,
-  recordsFilter: 'all',
-  recordsBranchFilter: 'all',
-  recordsSearch: '',
   
   // Start clean with 0 sample records so manual testing reflects only real bookings/trips
   records: [],
@@ -109,6 +123,7 @@ let dispatchRouteMap = null;
 let branchMapKokLanasObj = null;
 let branchMapRaubObj = null;
 let dashboardArmadaMap = null;
+let dashboardMarkerLayer = null;
 
 /* -------------------------------------------------------------------------
    DOM INITIALIZATION
@@ -122,13 +137,13 @@ function safeInit(fn, label) {
 }
 
 document.addEventListener('DOMContentLoaded', async () => {
+  document.addEventListener('portal:bookings-changed', refreshLiveViews);
   safeInit(() => applyStoredTheme(), 'Theme');
   safeInit(() => initAuthentication(), 'Authentication');
   safeInit(() => initSidebarNavigation(), 'SidebarNavigation');
   safeInit(() => initPemanduView(), 'PemanduView');
   safeInit(() => initPartnerPortalModule(), 'PartnerPortalModule');
   safeInit(() => initSettingsView(), 'SettingsView');
-  safeInit(() => initRecordsView(), 'RecordsView');
   safeInit(() => initBookingManagementModule(portalState, showToast, playSuccessChime), 'BookingManagementModule');
   safeInit(() => initCashPaymentModule(portalState, showToast), 'CashPaymentModule');
   safeInit(() => initDispatchView(), 'DispatchView');
@@ -138,7 +153,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
   safeInit(() => initDashboardView(), 'DashboardView');
   safeInit(() => renderDashboardFleet(), 'DashboardFleet');
-  safeInit(() => renderRevenueTable(), 'RevenueTable');
+  refreshLiveViews();
   safeInit(() => initAdminBookingView(), 'AdminBookingView');
   safeInit(() => initKatalogArmadaView(), 'KatalogArmadaView');
 });
@@ -285,12 +300,53 @@ function initAuthentication() {
     return true;
   };
 
-  // Production: remove demo buttons; restore an existing staff session.
+  /**
+   * A signed-in partner (company admin or driver). Trusts only the server's answer
+   * (role, company and an Aktif account); the self-editable profile metadata never counts.
+   */
+  const applyPartnerSession = (user) => {
+    const access = user?.app_access;
+    if (DEMO_MODE || !access || !PARTNER_ROLE_LABELS[access.role] || !access.company_id || access.account_status !== 'Aktif') return false;
+    portalState.currentUser = {
+      name: access.full_name || user.email,
+      role: PARTNER_ROLE_LABELS[access.role],
+      roleKey: access.role,
+      branch: 'all',
+      email: user.email
+    };
+    setPartnerSession({
+      role: access.role,
+      companyId: access.company_id,
+      companyName: access.company_name || '',
+      name: access.full_name || user.email,
+      email: user.email
+    });
+    updateOperatorCard();
+    return true;
+  };
+
+  /** Staff get the HQ portal, partners get only their own company; anyone else is refused. */
+  const applySession = (user) => {
+    clearPartnerSession();
+    document.body.classList.remove('partner-mode', 'hq-live');
+    if (applyStaffSession(user)) {
+      if (!DEMO_MODE) document.body.classList.add('hq-live');
+      return 'staff';
+    }
+    if (applyPartnerSession(user)) {
+      document.body.classList.add('partner-mode');
+      navigatePortal('partnerPortalView');
+      return 'partner';
+    }
+    return null;
+  };
+
+  // Production: remove demo buttons; restore an existing session.
   hideDemoLoginUi();
   if (!DEMO_MODE) {
     lockPortal();
     getCurrentAuthUser().then((user) => {
-      if (user && applyStaffSession(user)) unlockPortal();
+      if (user && applySession(user)) unlockPortal();
     });
   }
 
@@ -349,9 +405,9 @@ function initAuthentication() {
         return;
       }
 
-      if (!applyStaffSession(res.user)) {
+      if (!applySession(res.user)) {
         await signOutUser();
-        setStatus('Akaun ini tidak mempunyai akses ke Portal HQ.', false);
+        setStatus('Akaun ini tidak mempunyai akses ke portal. Jika anda rakan ambulans, pastikan HQ telah meluluskan dan memautkan akaun anda.', false);
         return;
       }
 
@@ -398,6 +454,8 @@ function initAuthentication() {
       const confirmSignOut = confirm(`Adakah anda ingin log keluar daripada sesi ${portalState.currentUser.name}?`);
       if (confirmSignOut) {
         await signOutUser();
+        clearPartnerSession();
+        document.body.classList.remove('partner-mode', 'hq-live');
         lockPortal();
         showToast('Sesi ditamatkan.');
       }
@@ -423,78 +481,80 @@ function updateOperatorCard() {
    3. SIDEBAR NAVIGATION & BREADCRUMBS
    ------------------------------------------------------------------------- */
 function initSidebarNavigation() {
-  const navBtns = document.querySelectorAll('.nav-item-btn');
+  const navEl = document.getElementById('portalNav');
+  const subnavEl = document.getElementById('portalSubnav');
+  const legacyBadges = document.getElementById('legacyNavBadges');
   const viewSections = document.querySelectorAll('.portal-view-section');
-  const breadcrumbCurrent = document.getElementById('crumbCurrentView');
+  if (!navEl || !subnavEl) return;
 
-  const viewTitles = {
-    pengurusanTempahanView: 'Pengurusan Tempahan',
-    tetapanView: 'Tetapan',
-    dispatchView: 'Dispatch',
-    rekodPerjalananView: 'Rekod Perjalanan',
-    cawanganView: 'Cawangan',
-    dashboardView: 'Dashboard',
-    petaFleetView: 'Peta & Fleet',
-    hasilInvoisView: 'Hasil & Invois',
-    bayaranTunaiView: 'Bayaran Tunai & Diskaun',
-    adminBookingView: 'Tempahan Baru',
-    katalogArmadaView: 'Katalog & Armada',
-    pemanduView: 'Pemandu & Jemputan',
-    rakanAmbulansView: 'Rakan Ambulans & Komisen 5%',
-    partnerPortalView: 'Portal Rakan Ambulans (B2B)',
-    perkhidmatanServisView: 'Perkhidmatan & Servis'
+  const lastViewByHub = {};
+
+  // Same per-screen refresh work the old sidebar buttons did.
+  const refreshView = (targetId) => {
+    if (targetId === 'pengurusanTempahanView') {
+      safeInit(() => renderBookingDashboard(), 'RefreshPengurusanTempahan');
+    } else if (targetId === 'pemanduView') {
+      safeInit(() => refreshPemanduData(), 'RefreshPemandu');
+    } else if (targetId === 'rakanAmbulansView') {
+      safeInit(() => refreshPartnerHqData(), 'RefreshRakanAmbulans');
+    } else if (targetId === 'partnerPortalView') {
+      safeInit(() => renderPartnerPortalView(), 'RefreshPartnerPortal');
+    } else if (targetId === 'perkhidmatanServisView') {
+      safeInit(() => renderPerkhidmatanServisView(), 'RefreshPerkhidmatanServis');
+    } else if (targetId === 'bayaranTunaiView') {
+      safeInit(() => renderCashPaymentView(), 'RefreshBayaranTunai');
+    }
+
+    // Peta & Fleet needs its map created or resized once visible
+    if (targetId === 'petaFleetView') {
+      if (!tacticalRadarMap) {
+        setTimeout(() => initTacticalRadarMap(), 60);
+      } else {
+        setTimeout(() => tacticalRadarMap.resize(), 120);
+      }
+    }
+    invalidateAllMaps();
   };
 
-  navBtns.forEach(btn => {
-    btn.addEventListener('click', () => {
-      const targetId = btn.dataset.target;
-      if (!targetId) return;
+  const showView = (viewId) => {
+    const section = document.getElementById(viewId);
+    if (!section || !section.classList.contains('portal-view-section')) return;
+    // A partner only ever sees their own portal, whatever tries to navigate
+    if (document.body.classList.contains('partner-mode') && viewId !== 'partnerPortalView') return;
 
-      navBtns.forEach(b => b.classList.remove('active'));
-      btn.classList.add('active');
+    const hub = findHubForView(viewId);
+    viewSections.forEach((s) => s.classList.toggle('active', s.id === viewId));
+    portalState.activeTab = viewId;
 
-      viewSections.forEach(section => {
-        if (section.id === targetId) {
-          section.classList.add('active');
-        } else {
-          section.classList.remove('active');
-        }
-      });
+    if (hub) lastViewByHub[hub.id] = viewId;
+    setActiveHub(navEl, hub ? hub.id : null);
+    renderSubnav(subnavEl, hub, viewId, showView);
+    syncNavBadges(navEl, subnavEl);
 
-      portalState.activeTab = targetId;
+    const viewLabel = hub ? (hub.views.find((v) => v.id === viewId) || {}).label : '';
+    document.title = viewLabel ? `${viewLabel} \u00B7 Portal AFAMS` : 'Portal AFAMS';
 
-      if (breadcrumbCurrent && viewTitles[targetId]) {
-        breadcrumbCurrent.textContent = viewTitles[targetId];
-      }
+    refreshView(viewId);
+  };
 
-      // Refresh Pemandu, Rakan Ambulans, and Partner Portal (B2B) views on tab click
-      if (targetId === 'pengurusanTempahanView') {
-        safeInit(() => renderBookingDashboard(), 'RefreshPengurusanTempahan');
-      } else if (targetId === 'pemanduView') {
-        safeInit(() => renderAllPemanduViews(), 'RefreshPemandu');
-      } else if (targetId === 'rakanAmbulansView') {
-        safeInit(() => renderHqRakanAmbulansView(), 'RefreshRakanAmbulans');
-      } else if (targetId === 'partnerPortalView') {
-        safeInit(() => renderPartnerPortalView(), 'RefreshPartnerPortal');
-      } else if (targetId === 'perkhidmatanServisView') {
-        safeInit(() => renderPerkhidmatanServisView(), 'RefreshPerkhidmatanServis');
-      } else if (targetId === 'bayaranTunaiView') {
-        safeInit(() => renderCashPaymentView(), 'RefreshBayaranTunai');
-      }
-
-      // Handle Peta & Fleet tab activation for MapLibre GL
-      if (targetId === 'petaFleetView') {
-        if (!tacticalRadarMap) {
-          setTimeout(() => initTacticalRadarMap(), 60);
-        } else {
-          setTimeout(() => tacticalRadarMap.resize(), 120);
-        }
-      }
-
-      // Map invalidation for active map views
-      invalidateAllMaps();
-    });
+  renderPortalNav(navEl, (hubId) => {
+    const hub = PORTAL_NAV.find((h) => h.id === hubId);
+    if (hub) showView(lastViewByHub[hub.id] || hub.views[0].id);
   });
+
+  // Any module can jump to a screen with navigatePortal('viewId')
+  document.addEventListener('portal:navigate', (e) => {
+    if (e.detail && e.detail.view) showView(e.detail.view);
+  });
+
+  // Pending counts are written by the feature modules into #legacyNavBadges
+  if (legacyBadges) {
+    new MutationObserver(() => syncNavBadges(navEl, subnavEl)).observe(legacyBadges, {
+      subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['style']
+    });
+  }
+
+  showView(portalState.activeTab || 'dashboardView');
 
   // Topbar Search Input
   const globalSearch = document.getElementById('portalGlobalSearchInput');
@@ -502,16 +562,14 @@ function initSidebarNavigation() {
     globalSearch.addEventListener('input', (e) => {
       const q = e.target.value.toLowerCase().trim();
       if (!q) return;
-      // Switch to records view if searching
-      const recordBtn = document.querySelector('[data-target="rekodPerjalananView"]');
-      if (recordBtn && portalState.activeTab !== 'rekodPerjalananView') {
-        recordBtn.click();
+      // Search the booking list
+      if (portalState.activeTab !== 'pengurusanTempahanView') {
+        navigatePortal('pengurusanTempahanView');
       }
-      const recordSearchInput = document.getElementById('recordSearchFilterInput');
-      if (recordSearchInput) {
-        recordSearchInput.value = q;
-        portalState.recordsSearch = q;
-        renderRecordsTable();
+      const bookingSearch = document.getElementById('bookingSearchInput');
+      if (bookingSearch) {
+        bookingSearch.value = q;
+        bookingSearch.dispatchEvent(new Event('input', { bubbles: true }));
       }
     });
   }
@@ -520,257 +578,27 @@ function initSidebarNavigation() {
 /* -------------------------------------------------------------------------
    4. REKOD PERJALANAN (SCREENSHOT 3)
    ------------------------------------------------------------------------- */
-function initRecordsView() {
-  renderRecordsTable();
 
-  // Status Filter Pills (Semua 24, Aktif 1, Selesai 20, Draf 2, Dibatalkan 1)
-  const statusPills = document.querySelectorAll('.status-seg-btn');
-  statusPills.forEach(pill => {
-    pill.addEventListener('click', () => {
-      statusPills.forEach(p => p.classList.remove('active'));
-      pill.classList.add('active');
-      portalState.recordsFilter = pill.dataset.status;
-      renderRecordsTable();
-    });
-  });
 
-  // Branch Dropdown Filter
-  const branchFilter = document.getElementById('filterRecordBranch');
-  if (branchFilter) {
-    branchFilter.addEventListener('change', (e) => {
-      portalState.recordsBranchFilter = e.target.value;
-      renderRecordsTable();
-    });
-  }
 
-  // Search Filter
-  const searchInput = document.getElementById('recordSearchFilterInput');
-  if (searchInput) {
-    searchInput.addEventListener('input', (e) => {
-      portalState.recordsSearch = e.target.value.toLowerCase().trim();
-      renderRecordsTable();
-    });
-  }
-
-  // Close Drawer Button
-  const closeDrawerBtn = document.getElementById('closeRecordDrawerBtn');
-  const drawerCard = document.getElementById('recordDrawerCard');
-  if (closeDrawerBtn && drawerCard) {
-    closeDrawerBtn.addEventListener('click', () => {
-      drawerCard.style.display = 'none';
-    });
-  }
-
-  // Export CSV Button
-  const exportBtn = document.getElementById('btnExportRecordsCsv');
-  if (exportBtn) {
-    exportBtn.addEventListener('click', () => {
-      exportRecordsToCSV();
-    });
-  }
-
-  // Full Booking Modal Trigger
-  const openModalBtn = document.getElementById('btnOpenFullBookingModal');
-  const modal = document.getElementById('bookingDetailModal');
-  const closeModalBtn = document.getElementById('closeBookingDetailModalBtn');
-
-  if (openModalBtn && modal) {
-    openModalBtn.addEventListener('click', () => {
-      const rec = portalState.records.find(r => r.ref === portalState.selectedRecordId) || portalState.records[0];
-      const modalRef = document.getElementById('fullModalRef');
-      const modalBody = document.getElementById('fullModalBody');
-      if (modalRef) modalRef.textContent = `Butiran Penuh Trip ${rec.ref}`;
-      if (modalBody) {
-        modalBody.innerHTML = `
-          <div style="background: #F8FCFB; border: 1px solid var(--border-card); border-radius: 8px; padding: 14px; font-size: 0.82rem;">
-            <div style="display: flex; justify-content: space-between; margin-bottom: 8px;">
-              <span style="color: var(--text-label);">Rujukan Misi:</span>
-              <strong style="color: var(--text-main);">${rec.ref}</strong>
-            </div>
-            <div style="display: flex; justify-content: space-between; margin-bottom: 8px;">
-              <span style="color: var(--text-label);">Tarikh & Masa:</span>
-              <span>${rec.date}</span>
-            </div>
-            <div style="display: flex; justify-content: space-between; margin-bottom: 8px;">
-              <span style="color: var(--text-label);">Cawangan:</span>
-              <span>${rec.branch}</span>
-            </div>
-            <div style="display: flex; justify-content: space-between; margin-bottom: 8px;">
-              <span style="color: var(--text-label);">Laluan:</span>
-              <span>${rec.route}</span>
-            </div>
-            <div style="display: flex; justify-content: space-between; margin-bottom: 8px;">
-              <span style="color: var(--text-label);">Ambulans / Plat:</span>
-              <span>${rec.ambulance}</span>
-            </div>
-            <div style="display: flex; justify-content: space-between; margin-bottom: 8px;">
-              <span style="color: var(--text-label);">Status:</span>
-              <span>${rec.status}</span>
-            </div>
-            <div style="border-top: 1px solid var(--border-subtle); padding-top: 8px; margin-top: 8px; display: flex; justify-content: space-between;">
-              <strong style="color: var(--text-main);">Jumlah Caj:</strong>
-              <strong style="color: var(--amc-primary); font-size: 1.1rem;">RM ${rec.amount > 0 ? rec.amount.toFixed(2) : '—'}</strong>
-            </div>
-          </div>
-        `;
-      }
-      modal.classList.add('show');
-    });
-  }
-
-  if (closeModalBtn && modal) {
-    closeModalBtn.addEventListener('click', () => {
-      modal.classList.remove('show');
-    });
-  }
-}
-
-function renderRecordsTable() {
-  const tbody = document.getElementById('recordsTableBody');
-  if (!tbody) return;
-
-  const filtered = portalState.records.filter(r => {
-    // Status Filter
-    if (portalState.recordsFilter !== 'all' && r.statusKey !== portalState.recordsFilter) {
-      return false;
-    }
-    // Branch Filter
-    if (portalState.recordsBranchFilter !== 'all') {
-      if (portalState.recordsBranchFilter === 'kok_lanas' && !r.branch.includes('Kok Lanas')) return false;
-      if (portalState.recordsBranchFilter === 'raub' && !r.branch.includes('Raub')) return false;
-      if (portalState.recordsBranchFilter === 'jeli' && !r.branch.includes('Jeli')) return false;
-      if (portalState.recordsBranchFilter === 'machang' && !r.branch.includes('Machang')) return false;
-    }
-    // Search Filter
-    if (portalState.recordsSearch) {
-      const q = portalState.recordsSearch;
-      return (
-        r.ref.toLowerCase().includes(q) ||
-        r.ambulance.toLowerCase().includes(q) ||
-        r.route.toLowerCase().includes(q) ||
-        r.branch.toLowerCase().includes(q)
-      );
-    }
-    return true;
-  });
-
-  tbody.innerHTML = '';
-
-  if (filtered.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="8" style="text-align: center; padding: 24px; color: var(--text-label);">Tiada rekod perjalanan ditemui.</td></tr>`;
-    return;
-  }
-
-  filtered.forEach(rec => {
-    const tr = document.createElement('tr');
-    if (rec.ref === portalState.selectedRecordId) {
-      tr.classList.add('selected-row');
-    }
-
-    // Status Badge Class
-    let badgeClass = 'grey';
-    if (rec.status === 'Menuju lokasi') badgeClass = 'amber';
-    else if (rec.status === 'Selesai') badgeClass = 'green';
-    else if (rec.status === 'Dibatalkan') badgeClass = 'red';
-
-    tr.innerHTML = `
-      <td class="bold">${rec.ref}</td>
-      <td style="font-size: 0.74rem;">${rec.date}</td>
-      <td>${rec.branch}</td>
-      <td>${rec.route}</td>
-      <td style="font-family: var(--font-mono); font-weight: 700;">${rec.ambulance}</td>
-      <td><span class="badge-status-pill ${badgeClass}">● ${rec.status}</span></td>
-      <td style="font-family: var(--font-mono); font-weight: 700;">${rec.amount > 0 ? 'RM' + rec.amount.toFixed(2) : '—'}</td>
-      <td>
-        <button type="button" class="action-eye-btn" data-ref="${rec.ref}" title="Lihat Ringkasan">
-          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
-            <circle cx="12" cy="12" r="3"></circle>
-          </svg>
-        </button>
-      </td>
-    `;
-
-    tr.addEventListener('click', () => {
-      portalState.selectedRecordId = rec.ref;
-      document.querySelectorAll('#recordsTableBody tr').forEach(row => row.classList.remove('selected-row'));
-      tr.classList.add('selected-row');
-      updateRecordDrawer(rec);
-    });
-
-    tbody.appendChild(tr);
-  });
-
-  // Ensure initial drawer displays the active record
-  const initialRec = portalState.records.find(r => r.ref === portalState.selectedRecordId) || portalState.records[0];
-  if (initialRec) updateRecordDrawer(initialRec);
-}
-
-function updateRecordDrawer(rec) {
-  const drawerCard = document.getElementById('recordDrawerCard');
-  if (drawerCard) drawerCard.style.display = 'flex';
-
-  const titleEl = document.getElementById('drawerRefTitle');
-  const badgeEl = document.getElementById('drawerStatusBadge');
-  const timeEl = document.getElementById('drawerTimestamp');
-  const ambEl = document.getElementById('drawerAmbulancePlate');
-  const branchEl = document.getElementById('drawerBranch');
-  const routeEl = document.getElementById('drawerRoute');
-
-  if (titleEl) titleEl.textContent = `Ringkasan ${rec.ref}`;
-  if (badgeEl) {
-    badgeEl.textContent = `● ${rec.status}`;
-    badgeEl.className = 'badge-status-pill';
-    if (rec.status === 'Menuju lokasi') badgeEl.classList.add('amber');
-    else if (rec.status === 'Selesai') badgeEl.classList.add('green');
-    else if (rec.status === 'Dibatalkan') badgeEl.classList.add('red');
-    else badgeEl.classList.add('grey');
-  }
-  if (timeEl) timeEl.textContent = rec.date;
-  if (ambEl) ambEl.textContent = rec.ambulance;
-  if (branchEl) branchEl.textContent = rec.branch;
-  if (routeEl) routeEl.textContent = rec.route;
-
-  // Breakdown costs
-  const baseEl = document.getElementById('drawerCostBase');
-  const kmEl = document.getElementById('drawerCostKm');
-  const pkgEl = document.getElementById('drawerCostPackage');
-  const eqEl = document.getElementById('drawerCostEquipment');
-  const totalEl = document.getElementById('drawerCostTotal');
-
-  if (baseEl) baseEl.textContent = `RM${rec.breakdown.base.toFixed(2)}`;
-  if (kmEl) kmEl.textContent = `RM${rec.breakdown.extraKm.toFixed(2)}`;
-  if (pkgEl) pkgEl.textContent = `RM${rec.breakdown.package.toFixed(2)}`;
-  if (eqEl) eqEl.textContent = `RM${rec.breakdown.equipment.toFixed(2)}`;
-  if (totalEl) totalEl.textContent = `RM${rec.amount > 0 ? rec.amount.toFixed(2) : '—'}`;
-}
-
-function exportRecordsToCSV() {
-  const headers = ['Rujukan', 'Tarikh', 'Cawangan', 'Laluan', 'Ambulans', 'Status', 'Jumlah_RM'];
-  const rows = portalState.records.map(r => [
-    r.ref,
-    `"${r.date}"`,
-    `"${r.branch}"`,
-    `"${r.route}"`,
-    r.ambulance,
-    r.status,
-    r.amount
-  ]);
-  const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map(e => e.join(','))].join('\n');
-  const encodedUri = encodeURI(csvContent);
-  const link = document.createElement('a');
-  link.setAttribute('href', encodedUri);
-  link.setAttribute('download', `AMC_Rekod_Perjalanan_${Date.now()}.csv`);
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  showToast('Fail CSV Rekod Perjalanan dimuat turun.');
-}
 
 /* -------------------------------------------------------------------------
    5. PENGURUSAN DISPATCH (SCREENSHOT 2)
    ------------------------------------------------------------------------- */
 function initDispatchView() {
+  // Pick-up date and time start at "now" instead of a typed-in sample date
+  const dispatchDate = document.getElementById('dispatchTarikh');
+  const dispatchTime = document.getElementById('dispatchMasa');
+  const dispatchWhen = document.getElementById('dispatchSummaryWhen');
+  const startNow = new Date();
+  if (dispatchDate) dispatchDate.value = startNow.toLocaleDateString('ms-MY', { day: 'numeric', month: 'short', year: 'numeric' });
+  if (dispatchTime) dispatchTime.value = startNow.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  const syncDispatchWhen = () => {
+    if (dispatchWhen) dispatchWhen.textContent = `${dispatchDate?.value || ''} · ${dispatchTime?.value || ''}`;
+  };
+  [dispatchDate, dispatchTime].forEach((el) => el?.addEventListener('input', syncDispatchWhen));
+  syncDispatchWhen();
+
   // 5-Step Stepper Interactivity
   const stepperSteps = document.querySelectorAll('.stepper-step');
   const continueBtn = document.getElementById('btnContinueToCategory');
@@ -1044,104 +872,6 @@ function renderTacticalFleetMarkers() {
 function initRadarGpsSubscriptions() {
   if (radarTelemetryInterval) clearInterval(radarTelemetryInterval);
 
-  // Authorised Realtime Supabase + Unified Cross-Platform Live Dispatch Sync
-  if (!realtimeBookingChannel) {
-    try {
-      realtimeBookingChannel = subscribeToUnifiedSync({
-        onNewBooking: (newBooking) => {
-          const ref = newBooking.invoice_number || newBooking.invoiceNumber;
-          if (!ref) return;
-
-          // Check if already in portalState.records
-          let existing = portalState.records.find(r => r.ref === ref);
-          if (!existing) {
-            const now = new Date(newBooking.created_at || Date.now());
-            const dateStr = `${now.getDate()} Okt 2026 ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-            const rec = {
-              ref,
-              date: dateStr,
-              branch: newBooking.hub_name || 'Kok Lanas HQ',
-              route: `${(newBooking.origin_name || 'Kok Lanas').split('(')[0].trim()} → ${(newBooking.destination_name || 'HRPZ II').split('(')[0].trim()}`,
-              ambulance: newBooking.plate_number || 'VPQ 7606',
-              driver: newBooking.driver_name || 'Abe Di / Syalihan',
-              patient: `${newBooking.patient_name || 'Pesakit AMC'}`,
-              contact: newBooking.patient_phone || newBooking.contact_phone || '013-914 7606',
-              amount: parseFloat(newBooking.total_fare) || 250.00,
-              status: newBooking.status || 'Diterima',
-              statusKey: (newBooking.status === 'Selesai') ? 'selesai' : 'aktif',
-              timeline: [
-                { label: 'Tugasan diterima', time: dateStr, state: 'completed' },
-                { label: 'Menuju lokasi', time: '—', state: 'pending' },
-                { label: 'Di lokasi', time: '—', state: 'pending' },
-                { label: 'Selesai', time: '—', state: 'pending' }
-              ]
-            };
-            portalState.records.unshift(rec);
-            renderRevenueTable();
-            renderRecordsTable();
-            showToast(`Tempahan Baharu Diterima: ${ref}`);
-          }
-
-          if (newBooking.plate_number) {
-            const van = portalState.fleet.find(v => v.plate === newBooking.plate_number);
-            if (van) {
-              van.status = newBooking.status || 'Dalam perjalanan';
-              van.lastUpdated = new Date();
-              tacticalRadarMap?.addOrUpdateMarker(`van_${van.plate}`, {
-                coords: van.coords,
-                status: van.status,
-                timestamp: van.lastUpdated,
-                isSelected: van.status !== 'Bersedia'
-              });
-            }
-          }
-        },
-        onUpdateBooking: (updatedBooking) => {
-          const ref = updatedBooking.invoice_number || updatedBooking.invoiceNumber;
-          if (!ref) return;
-
-          const rec = portalState.records.find(r => r.ref === ref);
-          if (rec) {
-            rec.status = updatedBooking.status;
-            if (rec.status === 'Selesai') rec.statusKey = 'selesai';
-            // Update timeline
-            if (rec.timeline && Array.isArray(rec.timeline)) {
-              const nowTime = new Date().toLocaleTimeString('ms-MY', { hour: '2-digit', minute: '2-digit' });
-              if (rec.status.includes('Menuju') || rec.status.includes('En Route')) {
-                if (rec.timeline[1]) { rec.timeline[1].state = 'active'; rec.timeline[1].time = nowTime; }
-              } else if (rec.status.includes('Di Lokasi') || rec.status.includes('On Scene')) {
-                if (rec.timeline[1]) rec.timeline[1].state = 'completed';
-                if (rec.timeline[2]) { rec.timeline[2].state = 'active'; rec.timeline[2].time = nowTime; }
-              } else if (rec.status.includes('Selesai')) {
-                rec.timeline.forEach(t => t.state = 'completed');
-                if (rec.timeline[3]) rec.timeline[3].time = nowTime;
-              }
-            }
-            renderRecordsTable();
-            renderRevenueTable();
-          }
-
-          const plate = updatedBooking.plate_number;
-          if (plate) {
-            const van = portalState.fleet.find(v => v.plate === plate);
-            if (van) {
-              van.status = updatedBooking.status;
-              van.lastUpdated = new Date();
-              tacticalRadarMap?.addOrUpdateMarker(`van_${van.plate}`, {
-                coords: van.coords,
-                status: van.status,
-                timestamp: van.lastUpdated,
-                isSelected: van.status !== 'Bersedia'
-              });
-            }
-          }
-        }
-      });
-    } catch (subErr) {
-      console.warn('[TacticalRadarMap] Realtime subscription notice:', subErr);
-    }
-  }
-
   // Micro-telemetry refresh: updates GPS timestamp and coordinates without rebuilding the map
   radarTelemetryInterval = setInterval(() => {
     if (!tacticalRadarMap) return;
@@ -1207,42 +937,8 @@ function initDashboardView() {
         maxZoom: 18
       }).addTo(dashboardArmadaMap);
 
-      const kokLanas = [5.9176965, 102.2446687];
-      const kotaBharu = [6.1254, 102.2386];
-      const hrpz2 = [6.1332, 102.2483];
-      const raub = [3.7915, 101.8590];
-
-      // Red Route between Kok Lanas & Kota Bharu / HRPZ II
-      L.polyline([kokLanas, kotaBharu, hrpz2], {
-        color: '#C61E2F',
-        weight: 4,
-        dashArray: '6, 6',
-        opacity: 0.85
-      }).addTo(dashboardArmadaMap);
-
-      // Marker VPQ 7606 (Dalam perjalanan, Red Marker)
-      const vpqIcon = L.divIcon({
-        className: 'custom-map-pin',
-        html: `<div style="display:flex; align-items:center; gap:6px; background:#C61E2F; color:#FFF; padding:4px 9px; border-radius:9999px; font-size:11px; font-weight:800; font-family:sans-serif; box-shadow:0 3px 10px rgba(198,30,47,0.45); white-space:nowrap;">
-          <span>🚑 VPQ 7606</span>
-          <span style="background:rgba(255,255,255,0.25); padding:1px 5px; border-radius:4px; font-size:9px;">Dalam perjalanan</span>
-        </div>`,
-        iconSize: [180, 26],
-        iconAnchor: [90, 13]
-      });
-      L.marker([6.05, 102.24], { icon: vpqIcon }).addTo(dashboardArmadaMap);
-
-      // Marker DFG 7606 (Bersedia, Green Marker)
-      const dfgIcon = L.divIcon({
-        className: 'custom-map-pin',
-        html: `<div style="display:flex; align-items:center; gap:6px; background:#10B981; color:#FFF; padding:4px 9px; border-radius:9999px; font-size:11px; font-weight:800; font-family:sans-serif; box-shadow:0 3px 10px rgba(16,185,129,0.35); white-space:nowrap;">
-          <span>🚑 DFG 7606</span>
-          <span style="background:rgba(255,255,255,0.25); padding:1px 5px; border-radius:4px; font-size:9px;">Bersedia</span>
-        </div>`,
-        iconSize: [150, 26],
-        iconAnchor: [75, 13]
-      });
-      L.marker(raub, { icon: dfgIcon }).addTo(dashboardArmadaMap);
+      dashboardMarkerLayer = L.layerGroup().addTo(dashboardArmadaMap);
+      renderDashboardMapMarkers();
     } catch (e) {
       console.warn('Dashboard armada map error:', e);
     }
@@ -1251,16 +947,20 @@ function initDashboardView() {
   // Quick navigation links in dashboard
   document.getElementById('linkDashOpenFullMap')?.addEventListener('click', (e) => {
     e.preventDefault();
-    document.querySelector('[data-target="petaFleetView"]')?.click();
+    navigatePortal('petaFleetView');
   });
 
   document.getElementById('linkDashSeeAllTrips')?.addEventListener('click', (e) => {
     e.preventDefault();
-    document.querySelector('[data-target="rekodPerjalananView"]')?.click();
+    navigatePortal('pengurusanTempahanView');
   });
 
-  document.getElementById('btnDashLihatMisi')?.addEventListener('click', () => {
-    openBookingDetailModal('AMC-1043');
+  document.getElementById('dashMisiBody')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('.btn-dash-lihat-misi');
+    if (!btn) return;
+    const booking = getBookingsSnapshot().find((b) => (b.invoice_number || b.invoiceNumber) === btn.dataset.inv);
+    navigatePortal('pengurusanTempahanView');
+    if (booking) openBookingDetailDrawer(booking);
   });
 
   // Recent trips filter pills (Semua, Aktif, Selesai)
@@ -1287,8 +987,121 @@ function initDashboardView() {
   });
 
   // Export report button
-  document.getElementById('btnExportDashboardReport')?.addEventListener('click', () => {
-    alert('Laporan Operasi Harian Al-Farhain AMC sedang dieksport ke format PDF/CSV...');
+  document.getElementById('btnExportDashboardReport')?.addEventListener('click', exportBookingsToCsv);
+  document.getElementById('btnExportLedgerCsv')?.addEventListener('click', exportBookingsToCsv);
+}
+
+
+/* -------------------------------------------------------------------------
+   LIVE NUMBERS: dashboard, revenue and branch figures come from the real
+   booking list (bookingManagementModule), never from typed-in sample values.
+   ------------------------------------------------------------------------- */
+const ACTIVE_STATUS_CODES = ['menuju_pengambilan', 'tiba_pengambilan', 'menuju_destinasi'];
+const MISSION_STEPS = ['Diterima', 'Menuju', 'Di lokasi', 'Transit', 'Selesai'];
+
+const isSameDay = (iso, ref = new Date()) => {
+  if (!iso) return false;
+  const d = new Date(iso);
+  return !Number.isNaN(d.getTime()) && d.toDateString() === ref.toDateString();
+};
+const isSameMonth = (iso, ref = new Date()) => {
+  if (!iso) return false;
+  const d = new Date(iso);
+  return !Number.isNaN(d.getTime()) && d.getFullYear() === ref.getFullYear() && d.getMonth() === ref.getMonth();
+};
+const formatRm = (n) => 'RM' + (Number(n) || 0).toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const setTextById = (id, text) => {
+  const el = document.getElementById(id);
+  if (el) el.textContent = text;
+};
+const isPaidBooking = (b) => String(b.payment_status || '').toLowerCase() === 'paid';
+const paidAmount = (b) => Number(b.paid_amount ?? b.amount_due ?? b.total_fare) || 0;
+const statusCodeOf = (b) => deriveCustomerStatus(b).code;
+
+function renderDashboardLive() {
+  const bookings = getBookingsSnapshot();
+  const fleet = portalState.fleet;
+
+  const active = bookings.filter((b) => ACTIVE_STATUS_CODES.includes(statusCodeOf(b)));
+  const busyPlates = new Set(active.map((b) => b.plate_number).filter(Boolean));
+  fleet.forEach((van) => {
+    van.status = busyPlates.has(van.plate) ? 'Dalam perjalanan' : 'Bersedia';
+  });
+  const standby = fleet.filter((van) => van.status === 'Bersedia').length;
+  const branches = new Set(fleet.map((van) => van.hubId)).size;
+
+  const paidToday = bookings.filter((b) => isPaidBooking(b) && isSameDay(b.paid_at || b.updated_at));
+  const revenueToday = paidToday.reduce((sum, b) => sum + paidAmount(b), 0);
+  const completedToday = bookings.filter((b) => statusCodeOf(b) === 'selesai' && isSameDay(b.completed_at || b.updated_at)).length;
+
+  setTextById('dashMetricTotalVans', String(fleet.length));
+  setTextById('dashCapVans', `${branches} cawangan`);
+  setTextById('dashMetricActiveMissions', String(active.length));
+  setTextById('dashCapActive', active.length ? `${active.length} misi aktif` : 'Tiada misi aktif');
+  setTextById('dashMetricStandbyVans', String(standby));
+  setTextById('dashMetricTodayRevenue', formatRm(revenueToday));
+  setTextById('dashCapRevenue', `${completedToday} perjalanan selesai`);
+  setTextById('dashTodayLabel', new Date().toLocaleDateString('ms-MY', { day: 'numeric', month: 'short', year: 'numeric' }));
+
+  // Cawangan view figures
+  setTextById('branchKpiBranches', String(branches));
+  setTextById('branchKpiVans', String(fleet.length));
+  setTextById('branchKpiStandby', String(standby));
+
+  renderDashboardMission(active);
+  renderDashboardMapMarkers();
+  filterDashboardRecentTrips(document.querySelector('.dash-pill-btn.active')?.dataset.filter || 'all');
+}
+
+function renderDashboardMission(active) {
+  const body = document.getElementById('dashMisiBody');
+  if (!body) return;
+  setTextById('dashMisiBadge', `${active.length} misi`);
+
+  if (!active.length) {
+    body.innerHTML = '<div class="dash-misi-empty">Tiada misi aktif buat masa ini. Misi yang sedang berjalan akan dipaparkan di sini.</div>';
+    return;
+  }
+
+  const b = active[0];
+  const status = deriveCustomerStatus(b);
+  const currentStep = { menuju_pengambilan: 1, tiba_pengambilan: 2, menuju_destinasi: 3 }[status.code] || 1;
+  const inv = b.invoice_number || b.invoiceNumber || '';
+  const steps = MISSION_STEPS.map((label, i) => `
+    <div class="misi-step-unit ${i < currentStep ? 'completed' : (i === currentStep ? 'active' : '')}">
+      <div class="misi-step-dot"></div>
+      <span>${label}</span>
+    </div>`).join('');
+
+  body.innerHTML = `
+    <div class="dash-misi-van-row">
+      <div class="dash-misi-van-left"><span>${escapeHtml(b.plate_number || 'Ambulans belum ditetapkan')}</span></div>
+      <div class="dash-misi-status-pill">${escapeHtml(status.label)}</div>
+    </div>
+    <div class="dash-misi-route-path">
+      <div class="dash-route-node"><span>Pengambilan •</span> <strong>${escapeHtml(b.origin_name || '—')}</strong></div>
+      <div class="dash-route-node"><span>Destinasi •</span> <strong>${escapeHtml(b.destination_name || '—')}</strong></div>
+    </div>
+    <div class="dash-misi-stepper-tracker">${steps}</div>
+    <button type="button" class="btn-dash-lihat-misi" data-inv="${escapeHtml(inv)}">Lihat Misi</button>
+    ${active.length > 1 ? `<div class="dash-misi-more">+ ${active.length - 1} misi lain sedang berjalan</div>` : ''}`;
+}
+
+function renderDashboardMapMarkers() {
+  if (!dashboardArmadaMap || !dashboardMarkerLayer) return;
+  dashboardMarkerLayer.clearLayers();
+  portalState.fleet.forEach((van) => {
+    const busy = van.status !== 'Bersedia';
+    const icon = L.divIcon({
+      className: 'custom-map-pin',
+      html: `<div style="display:flex;align-items:center;gap:6px;background:${busy ? '#C61E2F' : '#10B981'};color:#FFF;padding:4px 9px;border-radius:9999px;font-size:11px;font-weight:700;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,0.25);">
+        <span>${escapeHtml(van.plate)}</span>
+        <span style="background:rgba(255,255,255,0.25);padding:1px 5px;border-radius:4px;font-size:9px;">${busy ? 'Dalam perjalanan' : 'Bersedia'}</span>
+      </div>`,
+      iconSize: [170, 26],
+      iconAnchor: [85, 13]
+    });
+    L.marker(van.coords, { icon }).addTo(dashboardMarkerLayer);
   });
 }
 
@@ -1296,44 +1109,132 @@ function filterDashboardRecentTrips(filter) {
   const tbody = document.getElementById('dashRecentTripsTableBody');
   if (!tbody) return;
 
-  const liveTrips = (portalState.records || []).map(r => ({
-    ref: r.ref,
-    branch: r.branch || 'Kok Lanas HQ',
-    route: r.route || '—',
-    van: r.ambulance || '—',
-    status: r.status || 'Menunggu',
-    type: r.statusKey || 'aktif',
-    amount: `RM${Number(r.amount || 0).toFixed(2)}`,
-    statusClass: r.statusKey === 'selesai' ? 'green' : (r.statusKey === 'dibatalkan' ? 'red' : 'amber')
-  }));
+  const trips = getBookingsSnapshot().map((b) => {
+    const status = deriveCustomerStatus(b);
+    const done = status.code === 'selesai';
+    const closed = status.code === 'dibatalkan' || status.code === 'ditolak';
+    return {
+      ref: b.invoice_number || b.invoiceNumber || '—',
+      branch: b.hub_name || '—',
+      route: `${(b.origin_name || '—').split('(')[0].trim()} → ${(b.destination_name || '—').split('(')[0].trim()}`,
+      van: b.plate_number || '—',
+      statusLabel: status.label,
+      kind: done ? 'selesai' : (closed ? 'tutup' : 'aktif'),
+      statusClass: done ? 'green' : (closed ? 'red' : 'amber'),
+      amount: formatRm(b.total_fare)
+    };
+  });
 
-  const filtered = filter === 'all' ? liveTrips : liveTrips.filter(t => t.type === filter);
-  if (filtered.length === 0) {
+  const rows = (filter === 'all' ? trips : trips.filter((t) => t.kind === filter)).slice(0, 8);
+  if (!rows.length) {
     tbody.innerHTML = `
       <tr>
-        <td colspan="6" style="text-align:center; padding:24px 12px; color:#64748B; font-size:0.82rem;">
-          Tiada rekod perjalanan buat masa ini.
+        <td colspan="6" style="text-align:center; padding:24px 12px; color:#64748B; font-size:0.84rem;">
+          Tiada perjalanan untuk dipaparkan.
         </td>
-      </tr>
-    `;
+      </tr>`;
     return;
   }
 
-  tbody.innerHTML = filtered.map(t => `
+  tbody.innerHTML = rows.map((t) => `
     <tr>
-      <td><strong>${t.ref}</strong></td>
-      <td>${t.branch}</td>
-      <td>${t.route}</td>
-      <td>${t.van}</td>
-      <td><span class="dash-status-badge ${t.statusClass}">${t.status}</span></td>
+      <td><strong>${escapeHtml(t.ref)}</strong></td>
+      <td>${escapeHtml(t.branch)}</td>
+      <td>${escapeHtml(t.route)}</td>
+      <td>${escapeHtml(t.van)}</td>
+      <td><span class="dash-status-badge ${t.statusClass}">${escapeHtml(t.statusLabel)}</span></td>
       <td><strong>${t.amount}</strong></td>
-    </tr>
-  `).join('');
+    </tr>`).join('');
 }
 
 /* -------------------------------------------------------------------------
    8. DASHBOARD & REVENUE TABLES
    ------------------------------------------------------------------------- */
+function renderRevenueKpis() {
+  const bookings = getBookingsSnapshot();
+  const paidThisMonth = bookings.filter((b) => isPaidBooking(b) && isSameMonth(b.paid_at || b.updated_at));
+  const revenue = paidThisMonth.reduce((sum, b) => sum + paidAmount(b), 0);
+  const completed = bookings.filter((b) => statusCodeOf(b) === 'selesai' && isSameMonth(b.completed_at || b.updated_at));
+  const createdThisMonth = bookings.filter((b) => isSameMonth(b.created_at)).length;
+  const km = completed.reduce((sum, b) => sum + (Number(b.distance_km) || 0), 0);
+
+  setTextById('revMetricTotal', formatRm(revenue));
+  setTextById('revMetricTrips', `${completed.length} Selesai`);
+  setTextById('revMetricTripsSub', `daripada ${createdThisMonth} tempahan bulan ini`);
+  setTextById('revMetricAvgFare', paidThisMonth.length ? formatRm(revenue / paidThisMonth.length) : '—');
+  setTextById('revMetricKm', `${km.toLocaleString('en-MY', { maximumFractionDigits: 1 })} KM`);
+}
+
+function renderRevenueTable() {
+  renderRevenueKpis();
+  const tbody = document.getElementById('revenueTableBody');
+  if (!tbody) return;
+
+  const rows = getBookingsSnapshot().filter((b) => Number(b.total_fare) > 0).slice(0, 100);
+  if (!rows.length) {
+    tbody.innerHTML = '<tr><td colspan="8" style="text-align:center; padding:24px 12px; color:#64748B;">Belum ada tempahan untuk dipaparkan.</td></tr>';
+    return;
+  }
+
+  const payBadge = (b) => {
+    const p = String(b.payment_status || 'unpaid').toLowerCase();
+    if (p === 'paid') return '<span class="badge-status-pill green">Dibayar</span>';
+    if (p === 'pending') return '<span class="badge-status-pill amber">Menunggu pengesahan</span>';
+    return '<span class="badge-status-pill amber">Belum dibayar</span>';
+  };
+
+  tbody.innerHTML = rows.map((b) => {
+    const date = b.created_at ? new Date(b.created_at).toLocaleDateString('ms-MY', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
+    const route = `${(b.origin_name || '—').split('(')[0].trim()} → ${(b.destination_name || '—').split('(')[0].trim()}`;
+    return `
+    <tr>
+      <td class="bold">${escapeHtml(b.invoice_number || b.invoiceNumber || '—')}</td>
+      <td>${date}</td>
+      <td>${escapeHtml(b.hub_name || '—')}</td>
+      <td>${escapeHtml(route)}</td>
+      <td>${b.distance_km ? Number(b.distance_km).toFixed(1) + ' KM' : '—'}</td>
+      <td style="font-family: var(--font-mono); font-weight: 700;">${escapeHtml(b.plate_number || '—')}</td>
+      <td style="font-weight: 700; color: var(--amc-primary);">${formatRm(b.total_fare)}</td>
+      <td>${payBadge(b)}</td>
+    </tr>`;
+  }).join('');
+}
+
+/** Re-render every figure that depends on the booking list. */
+function refreshLiveViews() {
+  safeInit(() => renderDashboardLive(), 'DashboardLive');
+  safeInit(() => renderRevenueTable(), 'RevenueTable');
+}
+
+/** Downloads the bookings the signed-in staff member may see (RLS already scopes them). */
+function exportBookingsToCsv() {
+  const rows = getBookingsSnapshot();
+  if (!rows.length) {
+    showToast('Tiada tempahan untuk dieksport.');
+    return;
+  }
+  // Guard against spreadsheet formula injection: prefix cells starting with = + - @
+  const cell = (v) => {
+    let s = String(v ?? '');
+    if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+    return '"' + s.replace(/"/g, '""') + '"';
+  };
+  const head = ['Rujukan', 'Tarikh', 'Cawangan', 'Pesakit', 'Dari', 'Ke', 'Jarak_KM', 'Ambulans', 'Status', 'Bayaran', 'Jumlah_RM'];
+  const lines = [head.map(cell).join(',')].concat(rows.map((b) => [
+    b.invoice_number || b.invoiceNumber, b.created_at, b.hub_name, b.patient_name, b.origin_name, b.destination_name,
+    b.distance_km, b.plate_number, deriveCustomerStatus(b).label, b.payment_status, b.total_fare
+  ].map(cell).join(',')));
+  const blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(blob);
+  link.download = 'tempahan-afams-' + new Date().toISOString().slice(0, 10) + '.csv';
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  showToast('Fail CSV tempahan dimuat turun.');
+}
+
 function renderDashboardFleet() {
   const container = document.getElementById('dashboardFleetList');
   if (!container) return;
@@ -1365,23 +1266,6 @@ function renderDashboardFleet() {
   `).join('');
 }
 
-function renderRevenueTable() {
-  const tbody = document.getElementById('revenueTableBody');
-  if (!tbody) return;
-
-  tbody.innerHTML = portalState.records.filter(r => r.amount > 0).map(rec => `
-    <tr>
-      <td class="bold">${rec.ref}</td>
-      <td style="font-size: 0.74rem;">${rec.date}</td>
-      <td>${rec.branch}</td>
-      <td>${rec.route}</td>
-      <td>25.2 KM</td>
-      <td style="font-family: var(--font-mono); font-weight: 700;">${rec.ambulance}</td>
-      <td style="font-family: var(--font-mono); font-weight: 700; color: var(--amc-primary);">RM${rec.amount.toFixed(2)}</td>
-      <td><span class="badge-status-pill ${rec.status === 'Selesai' ? 'green' : 'amber'}">● ${rec.status}</span></td>
-    </tr>
-  `).join('');
-}
 
 /* -------------------------------------------------------------------------
    HELPERS: TOAST NOTIFICATIONS
@@ -1789,7 +1673,6 @@ function initAdminBookingView() {
 
       portalState.records.unshift(newRecord);
       renderRevenueTable();
-      renderRecordsTable();
 
       // Persist to Supabase and broadcast to Driver and Patient portals
       insertBookingToSupabase({
@@ -1819,8 +1702,7 @@ function initAdminBookingView() {
       alert(`✅ Misi Ambulans Berjaya Dicipta!\n\nNo. Rujukan: ${newRef}\nPesakit: ${adminBookingState.patient.name} (${adminBookingState.patient.mobility})\nAmbulans: ${newRecord.ambulance}\nJumlah Invois: RM ${totalAmount.toFixed(2)}\nStatus: Dihantar ke Sistem Dispatch Lapangan.`);
 
       // Switch to dispatch view
-      const navDispatch = document.querySelector('.nav-item-btn[data-target="dispatchView"]');
-      if (navDispatch) navDispatch.click();
+      navigatePortal('dispatchView');
     });
   }
 
@@ -2275,6 +2157,8 @@ function initKatalogArmadaView() {
    ------------------------------------------------------------------------- */
 let pemanduState = {
   activeTab: 'senarai', // 'senarai' | 'jemputan' | 'kelulusan' | 'log'
+  source: 'loading', // 'database' | 'demo' (dev server without a database) | 'offline'
+  loadError: null,
   selectedDriver: null,
   drivers: [],
   invitations: [],
@@ -2289,14 +2173,70 @@ const BRANCH_LABELS = {
 };
 
 function initPemanduView() {
-  loadPemanduData();
   bindPemanduSubTabs();
   bindPemanduFilters();
   bindPemanduModals();
+  refreshPemanduData();
+}
+
+/** Loads drivers, invitations and the audit log from the database, then re-renders. */
+async function refreshPemanduData() {
+  let result;
+  try {
+    result = await loadDriverAdminData();
+  } catch (err) {
+    result = { source: 'database', drivers: [], invitations: [], auditLogs: [], error: err.message || 'Ralat rangkaian.' };
+  }
+
+  if (result.source === 'demo') {
+    loadDemoPemanduData(); // local dev server only: sample drivers kept in this browser
+  } else {
+    pemanduState.drivers = result.drivers;
+    pemanduState.invitations = result.invitations;
+    pemanduState.auditLogs = result.auditLogs;
+  }
+  pemanduState.source = result.source;
+  pemanduState.loadError = result.error;
+  renderPemanduNotice();
   renderAllPemanduViews();
 }
 
-function loadPemanduData() {
+function renderPemanduNotice() {
+  const el = document.getElementById('pemanduDataNotice');
+  if (!el) return;
+  let text = '';
+  if (pemanduState.source === 'demo') {
+    text = 'Mod demo: pelayan pembangunan tanpa pangkalan data. Senarai ini ialah data contoh dan tindakan tidak disimpan.';
+  } else if (pemanduState.loadError) {
+    text = pemanduState.loadError;
+  }
+  el.textContent = text;
+  el.hidden = !text;
+  el.classList.toggle('is-error', Boolean(pemanduState.loadError));
+}
+
+function fmtDriverDate(value) {
+  if (!value) return '\u2014';
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return String(value); // demo rows already hold display text
+  return d.toLocaleString('ms-MY', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+}
+
+/** Sends one review action to the server (which checks role, branch and writes the audit log). */
+async function runDriverAction(driver, action, { reason = '', assignedPlate = null, branchId = null } = {}) {
+  try {
+    const data = await reviewDriver({ driverId: driver.id, driverEmail: driver.email, action, reason, assignedPlate, branchId });
+    showToast(data.message || 'Tindakan direkodkan.');
+    await refreshPemanduData();
+    return true;
+  } catch (err) {
+    alert(err.message || 'Tindakan gagal. Sila cuba lagi.');
+    return false;
+  }
+}
+
+/** Sample data for the local dev server only (no database configured). */
+function loadDemoPemanduData() {
   const storedDrivers = localStorage.getItem('amc_portal_drivers');
   if (storedDrivers) {
     try { pemanduState.drivers = JSON.parse(storedDrivers); } catch (e) {}
@@ -2610,114 +2550,41 @@ async function handleCreateDriverInvite() {
     return;
   }
 
-  // Prevent duplicate active invitation for same email
-  const existing = pemanduState.invitations.find(i => i.email.toLowerCase() === email.toLowerCase() && i.status === 'Dihantar');
-  if (existing) {
-    alert(`Jemputan aktif untuk ${email} sudah wujud dalam sistem. Sila guna 'Jana Semula' sekiranya ingin memperbaharui kod.`);
+  let data;
+  try {
+    // Identity is taken from the signed-in session on the server, not from the body.
+    data = await createDriverInvitation({ fullName: name, email, phone, branchId, validHours, assignedPlate, internalNotes: notes });
+  } catch (err) {
+    alert(err.message || 'Gagal mencipta jemputan. Sila cuba lagi.');
     return;
   }
 
-  let resultPlainCode = '';
-  let resultLink = '';
-
-  try {
-    // Identity is taken from the signed-in session on the server, not from the body.
-    const res = await fetch('/api/driver/invite', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...(await getAuthHeaders()) },
-      body: JSON.stringify({
-        fullName: name,
-        email,
-        phone,
-        branchId,
-        validHours,
-        assignedPlate,
-        internalNotes: notes
-      })
-    });
-    const data = await res.json().catch(() => ({}));
-    if (res.ok) {
-      resultPlainCode = data.plainCode;
-      resultLink = data.activationLink;
-    } else if (!DEMO_MODE) {
-      alert(data.error || 'Gagal mencipta jemputan. Sila log masuk semula dan cuba lagi.');
-      return;
-    }
-  } catch (e) {
-    console.warn('API invite failed:', e);
-    if (!DEMO_MODE) {
-      alert('Pelayan jemputan tidak dapat dihubungi. Sila cuba lagi.');
-      return;
-    }
-  }
-
-  // Fallback generation (demo/dev only: these codes are NOT stored and will not activate)
-  if (!resultPlainCode) {
-    const charset = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
-    let rand = '';
-    for (let i = 0; i < 6; i++) rand += charset[Math.floor(Math.random() * charset.length)];
-    resultPlainCode = `AMC-${rand}`;
-    resultLink = `${window.location.origin}/?act=${encodeURIComponent(resultPlainCode)}&email=${encodeURIComponent(email)}`;
-  }
-
-  const masked = `${resultPlainCode.slice(0, 6)}****`;
-  const expiryDate = new Date(Date.now() + parseInt(validHours, 10) * 3600 * 1000).toLocaleString('ms-MY', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-
-  const newInv = {
-    id: 'inv-' + Date.now(),
-    masked_code: masked,
-    full_name: name,
-    email,
-    phone,
-    branch_id: branchId,
-    assigned_plate: assignedPlate || '',
-    status: 'Dihantar',
-    delivery_status: 'Manual',
-    expires_at: expiryDate,
-    created_at: new Date().toLocaleString('ms-MY', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
-  };
-
-  pemanduState.invitations.unshift(newInv);
-  saveInvitationsToStorage();
-
-  // Audit
-  pemanduState.auditLogs.unshift({
-    id: 'aud-' + Date.now(),
-    created_at: new Date().toLocaleString('ms-MY', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }),
-    actor_name: portalState.operatorName || 'Abe Di (HQ Kok Lanas)',
-    actor_role: 'Pentadbir HQ',
-    target_email: email,
-    action: 'JEMPUTAN_DICIPTA',
-    reason: `Jemputan pemandu baharu dikeluarkan untuk cawangan ${BRANCH_LABELS[branchId] || branchId}.`
-  });
-  saveAuditsToStorage();
-
-  // Close invite modal, show success modal
   const modalInvite = document.getElementById('modalInviteDriver');
   if (modalInvite) {
     modalInvite.style.display = 'none';
     modalInvite.classList.remove('show');
   }
+  showInviteCodeModal(data.plainCode, data.activationLink);
 
+  const form = document.getElementById('formCreateDriverInvite');
+  if (form) form.reset();
+
+  playSuccessChime();
+  showToast('Jemputan pemandu berjaya dicipta.');
+  await refreshPemanduData();
+}
+
+/** The plain code is shown once; only its hash is stored. */
+function showInviteCodeModal(plainCode, activationLink) {
   const modalSuccess = document.getElementById('modalInviteSuccess');
   const displayCode = document.getElementById('displayPlainInviteCode');
   const displayLink = document.getElementById('displayActivationLink');
-
-  if (displayCode) displayCode.textContent = resultPlainCode;
-  if (displayLink) displayLink.value = resultLink;
-
+  if (displayCode) displayCode.textContent = plainCode || '\u2014';
+  if (displayLink) displayLink.value = activationLink || '';
   if (modalSuccess) {
     modalSuccess.style.display = 'flex';
     modalSuccess.classList.add('show');
   }
-
-  // Reset form
-  const form = document.getElementById('formCreateDriverInvite');
-  if (form) form.reset();
-
-  renderAllPemanduViews();
-  playSuccessChime();
-  showToast('Jemputan pemandu berjaya dicipta!');
 }
 
 function renderAllPemanduViews() {
@@ -2866,7 +2733,7 @@ function renderInvitationsTable() {
     return `
       <tr>
         <td>
-          <code style="background:#f1f5f9;padding:2px 6px;border-radius:4px;font-weight:700;color:#c61e2f;">${i.masked_code}</code>
+          <code style="background:#f1f5f9;padding:2px 6px;border-radius:4px;font-weight:700;color:#c61e2f;">${escapeHtml(i.masked_code)}</code>
         </td>
         <td>
           <div style="font-weight:700;color:#0f172a;">${escapeHtml(i.full_name)}</div>
@@ -2879,7 +2746,7 @@ function renderInvitationsTable() {
           <span style="font-size:0.85rem;font-weight:600;color:#005047;">${branchLabel}</span>
         </td>
         <td>
-          <div style="font-size:0.8rem;color:#475569;">${i.expires_at}</div>
+          <div style="font-size:0.8rem;color:#475569;">${escapeHtml(fmtDriverDate(i.expires_at))}</div>
         </td>
         <td>${invStatusPill}</td>
         <td>
@@ -2943,7 +2810,7 @@ function renderPendingDriversTable() {
           <span style="font-size:0.85rem;font-weight:600;color:#005047;">${branchLabel}</span>
         </td>
         <td>
-          <div style="font-size:0.8rem;color:#475569;">${d.submitted_at || 'Hari ini'}</div>
+          <div style="font-size:0.8rem;color:#475569;">${escapeHtml(fmtDriverDate(d.submitted_at))}</div>
         </td>
         <td>
           <span style="display:inline-block;padding:2px 8px;border-radius:12px;font-size:0.75rem;font-weight:700;background:#ecfdf5;color:#047857;">Diterima</span>
@@ -2983,7 +2850,7 @@ function renderAuditLogsTable() {
   tbody.innerHTML = filtered.map(a => {
     return `
       <tr>
-        <td style="font-size:0.8rem;color:#475569;white-space:nowrap;">${a.created_at}</td>
+        <td style="font-size:0.8rem;color:#475569;white-space:nowrap;">${escapeHtml(fmtDriverDate(a.created_at))}</td>
         <td style="font-weight:700;color:#0f172a;">${escapeHtml(a.actor_name)}</td>
         <td>
           <span style="font-size:0.75rem;background:#f1f5f9;color:#334155;padding:2px 8px;border-radius:6px;font-weight:600;">${escapeHtml(a.actor_role)}</span>
@@ -3051,7 +2918,7 @@ window.openPemanduReviewModal = function(driverId) {
   if (name) name.textContent = driver.name;
   if (emailPhone) emailPhone.textContent = `${driver.email} · 📞 ${driver.phone}`;
   if (statusBadge) statusBadge.innerHTML = getAccountStatusBadge(driver.account_status);
-  if (ic) ic.textContent = driver.ic_number || '890512-03-5541';
+  if (ic) ic.textContent = driver.ic_number || '\u2014';
   if (license) license.textContent = driver.license_type || 'GDL D / E Bertauliah EMT';
   if (branchSelect) branchSelect.value = driver.hub_id || 'kok_lanas';
   if (plateSelect) plateSelect.value = driver.assigned_plate || '';
@@ -3063,122 +2930,50 @@ window.openPemanduReviewModal = function(driverId) {
   }
 };
 
-window.confirmSuspendDriver = function(driverId) {
+window.confirmSuspendDriver = async function(driverId) {
   const driver = pemanduState.drivers.find(d => d.id === driverId);
   if (!driver) return;
   const reason = prompt(`Sila nyatakan sebab penggantungan pemandu ${driver.name}:`);
-  if (!reason || reason.trim().length < 5) {
-    if (reason !== null) alert('Sebab penggantungan wajib diisi (minimum 5 aksara).');
+  if (reason === null) return;
+  if (reason.trim().length < 5) {
+    alert('Sebab penggantungan wajib diisi (minimum 5 aksara).');
     return;
   }
-
-  driver.account_status = 'Digantung';
-  driver.suspension_reason = reason.trim();
-  saveDriversToStorage();
-
-  pemanduState.auditLogs.unshift({
-    id: 'aud-' + Date.now(),
-    created_at: new Date().toLocaleString('ms-MY', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }),
-    actor_name: portalState.operatorName || 'Abe Di (HQ Kok Lanas)',
-    actor_role: 'Pentadbir HQ',
-    target_email: driver.email,
-    action: 'GANTUNG',
-    reason: `Penggantungan pemandu: ${reason.trim()}`
-  });
-  saveAuditsToStorage();
-
-  renderAllPemanduViews();
-  showToast(`Pemandu ${driver.name} telah digantung.`);
+  await runDriverAction(driver, 'GANTUNG', { reason: reason.trim() });
 };
 
-window.confirmReactivateDriver = function(driverId) {
+window.confirmReactivateDriver = async function(driverId) {
   const driver = pemanduState.drivers.find(d => d.id === driverId);
   if (!driver) return;
   if (!confirm(`Adakah anda pasti ingin mengaktifkan semula pemandu ${driver.name}?`)) return;
-
-  driver.account_status = 'Aktif';
-  driver.suspension_reason = null;
-  saveDriversToStorage();
-
-  pemanduState.auditLogs.unshift({
-    id: 'aud-' + Date.now(),
-    created_at: new Date().toLocaleString('ms-MY', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }),
-    actor_name: portalState.operatorName || 'Abe Di (HQ Kok Lanas)',
-    actor_role: 'Pentadbir HQ',
-    target_email: driver.email,
-    action: 'AKTIFKAN_SEMULA',
-    reason: 'Penggantungan dibatalkan oleh pentadbir HQ.'
-  });
-  saveAuditsToStorage();
-
-  renderAllPemanduViews();
-  showToast(`Pemandu ${driver.name} telah diaktifkan semula.`);
+  await runDriverAction(driver, 'AKTIFKAN_SEMULA', { reason: 'Penggantungan dibatalkan oleh pentadbir.' });
 };
 
-window.resendDriverInvite = function(invId) {
+window.resendDriverInvite = async function(invId) {
   const inv = pemanduState.invitations.find(i => i.id === invId);
   if (!inv) return;
   if (!confirm(`Jana semula kod jemputan untuk ${inv.full_name}? Kod lama akan dibatalkan serta-merta.`)) return;
-
-  const charset = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
-  let rand = '';
-  for (let i = 0; i < 6; i++) rand += charset[Math.floor(Math.random() * charset.length)];
-  const newPlainCode = `AMC-${rand}`;
-
-  inv.masked_code = `${newPlainCode.slice(0, 6)}****`;
-  inv.expires_at = new Date(Date.now() + 48 * 3600 * 1000).toLocaleString('ms-MY', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-  inv.created_at = new Date().toLocaleString('ms-MY', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-  saveInvitationsToStorage();
-
-  pemanduState.auditLogs.unshift({
-    id: 'aud-' + Date.now(),
-    created_at: new Date().toLocaleString('ms-MY', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }),
-    actor_name: portalState.operatorName || 'Abe Di (HQ Kok Lanas)',
-    actor_role: 'Pentadbir HQ',
-    target_email: inv.email,
-    action: 'JEMPUTAN_DIJANA_SEMULA',
-    reason: 'Kod jemputan baharu dijana dan kod lama dibatalkan.'
-  });
-  saveAuditsToStorage();
-
-  // Show modal with new plain code
-  const modalSuccess = document.getElementById('modalInviteSuccess');
-  const displayCode = document.getElementById('displayPlainInviteCode');
-  const displayLink = document.getElementById('displayActivationLink');
-
-  if (displayCode) displayCode.textContent = newPlainCode;
-  if (displayLink) displayLink.value = `${window.location.origin}/?act=${encodeURIComponent(newPlainCode)}&email=${encodeURIComponent(inv.email)}`;
-
-  if (modalSuccess) {
-    modalSuccess.style.display = 'flex';
-    modalSuccess.classList.add('show');
+  try {
+    const data = await actOnDriverInvitation(inv.id, 'REGENERATE');
+    showInviteCodeModal(data.plainCode, data.activationLink);
+    showToast(data.message || 'Kod jemputan baharu berjaya dijana.');
+  } catch (err) {
+    alert(err.message || 'Gagal menjana semula kod jemputan.');
   }
-
-  renderAllPemanduViews();
-  showToast('Kod jemputan baharu berjaya dijana!');
+  await refreshPemanduData();
 };
 
-window.revokeDriverInvite = function(invId) {
+window.revokeDriverInvite = async function(invId) {
   const inv = pemanduState.invitations.find(i => i.id === invId);
   if (!inv) return;
   if (!confirm(`Batalkan jemputan untuk ${inv.full_name}? Pemandu tidak lagi boleh menggunakan jemputan ini.`)) return;
-
-  inv.status = 'Dibatalkan';
-  saveInvitationsToStorage();
-
-  pemanduState.auditLogs.unshift({
-    id: 'aud-' + Date.now(),
-    created_at: new Date().toLocaleString('ms-MY', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }),
-    actor_name: portalState.operatorName || 'Abe Di (HQ Kok Lanas)',
-    actor_role: 'Pentadbir HQ',
-    target_email: inv.email,
-    action: 'JEMPUTAN_DIBATALKAN',
-    reason: 'Jemputan dibatalkan oleh pegawai pentadbir.'
-  });
-  saveAuditsToStorage();
-
-  renderAllPemanduViews();
-  showToast('Jemputan telah dibatalkan.');
+  try {
+    const data = await actOnDriverInvitation(inv.id, 'REVOKE');
+    showToast(data.message || 'Jemputan telah dibatalkan.');
+  } catch (err) {
+    alert(err.message || 'Gagal membatalkan jemputan.');
+  }
+  await refreshPemanduData();
 };
 
 async function handleReviewDecision(action) {
@@ -3193,50 +2988,23 @@ async function handleReviewDecision(action) {
     alert('Sila nyatakan catatan/sebab (minimum 5 aksara) sebelum menghantar tindakan.');
     return;
   }
+  if (action === 'LULUSKAN' && !confirm(`Sahkan kelulusan akaun pemandu ${driver.name} bagi cawangan ${BRANCH_LABELS[branchSelect] || branchSelect}?`)) return;
+  if (action === 'TOLAK' && !confirm(`Adakah anda pasti ingin menolak permohonan pemandu ${driver.name}?`)) return;
 
-  if (action === 'LULUSKAN') {
-    if (!confirm(`Sahkan kelulusan akaun pemandu ${driver.name} bagi cawangan ${BRANCH_LABELS[branchSelect] || branchSelect}?`)) return;
-    driver.account_status = 'Aktif';
-    driver.hub_id = branchSelect;
-    driver.assigned_plate = plateSelect;
-    driver.approved_at = new Date().toLocaleString('ms-MY', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-    driver.approved_by_name = portalState.operatorName || 'Abe Di (HQ Kok Lanas)';
-    driver.correction_notes = null;
-    driver.rejection_reason = null;
-  } else if (action === 'MINTA_PEMBETULAN') {
-    driver.account_status = 'Perlu Pembetulan';
-    driver.correction_notes = reason;
-  } else if (action === 'TOLAK') {
-    if (!confirm(`Adakah anda pasti ingin menolak permohonan pemandu ${driver.name}?`)) return;
-    driver.account_status = 'Ditolak';
-    driver.rejection_reason = reason;
-  }
-
-  saveDriversToStorage();
-
-  // Audit
-  pemanduState.auditLogs.unshift({
-    id: 'aud-' + Date.now(),
-    created_at: new Date().toLocaleString('ms-MY', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }),
-    actor_name: portalState.operatorName || 'Abe Di (HQ Kok Lanas)',
-    actor_role: 'Pentadbir HQ',
-    target_email: driver.email,
-    action: action,
-    reason: reason || (action === 'LULUSKAN' ? `Diluluskan dengan ambulans ${plateSelect || 'Tiada'}` : 'Tindakan pentadbir disahkan.')
+  const ok = await runDriverAction(driver, action, {
+    reason: reason || (action === 'LULUSKAN' ? `Diluluskan dengan ambulans ${plateSelect || 'Tiada'}` : ''),
+    assignedPlate: plateSelect || null,
+    branchId: branchSelect || null
   });
-  saveAuditsToStorage();
+  if (!ok) return;
 
-  // Close Review Modal
   const modal = document.getElementById('modalReviewDriver');
   if (modal) {
     modal.style.display = 'none';
     modal.classList.remove('show');
   }
-
   pemanduState.selectedDriver = null;
-  renderAllPemanduViews();
   playSuccessChime();
-  showToast(`Tindakan semakan pemandu telah direkodkan: ${action}.`);
 }
 
 function escapeHtml(str) {
@@ -3255,7 +3023,8 @@ function escapeHtml(str) {
 import {
   initPartnerPortalModule,
   renderHqRakanAmbulansView,
-  renderPartnerPortalView
+  renderPartnerPortalView,
+  refreshPartnerHqData
 } from './partnerPortalModule.js';
 
 // =========================================================================

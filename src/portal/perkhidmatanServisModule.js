@@ -69,16 +69,16 @@ export function renderPerkhidmatanServisView() {
         </div>
         <button type="button" class="btn-ps-primary" id="btnPsHeaderAction">
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
-          <span id="psHeaderActionLabel">+ Tambah pakej</span>
+          <span id="psHeaderActionLabel">Tambah pakej</span>
         </button>
       </div>
 
       <!-- 4 Tabs Bar -->
-      <div class="ps-nav-tabs-bar">
-        <button type="button" class="ps-tab-btn ${activeSubTab === 'packages' ? 'active' : ''}" data-tab="packages">Pakej perkhidmatan</button>
-        <button type="button" class="ps-tab-btn ${activeSubTab === 'equipment' ? 'active' : ''}" data-tab="equipment">Alatan</button>
-        <button type="button" class="ps-tab-btn ${activeSubTab === 'roles' ? 'active' : ''}" data-tab="roles">Peranan staf</button>
-        <button type="button" class="ps-tab-btn ${activeSubTab === 'audit' ? 'active' : ''}" data-tab="audit">Log perubahan</button>
+      <div class="settings-tabs-bar">
+        <button type="button" class="set-tab-btn ps-tab-btn ${activeSubTab === 'packages' ? 'active' : ''}" data-tab="packages">Pakej perkhidmatan</button>
+        <button type="button" class="set-tab-btn ps-tab-btn ${activeSubTab === 'equipment' ? 'active' : ''}" data-tab="equipment">Alatan</button>
+        <button type="button" class="set-tab-btn ps-tab-btn ${activeSubTab === 'roles' ? 'active' : ''}" data-tab="roles">Peranan staf</button>
+        <button type="button" class="set-tab-btn ps-tab-btn ${activeSubTab === 'audit' ? 'active' : ''}" data-tab="audit">Log perubahan</button>
       </div>
 
       <!-- Filter Bar -->
@@ -313,13 +313,13 @@ function bindTopLevelEvents() {
       const actionLabel = document.getElementById('psHeaderActionLabel');
       const searchInput = document.getElementById('psSearchInput');
       if (activeSubTab === 'packages') {
-        if (actionLabel) actionLabel.textContent = '+ Tambah pakej';
+        if (actionLabel) actionLabel.textContent = 'Tambah pakej';
         if (searchInput) searchInput.placeholder = 'Cari pakej...';
       } else if (activeSubTab === 'equipment') {
-        if (actionLabel) actionLabel.textContent = '+ Tambah alatan';
+        if (actionLabel) actionLabel.textContent = 'Tambah alatan';
         if (searchInput) searchInput.placeholder = 'Cari alatan...';
       } else if (activeSubTab === 'roles') {
-        if (actionLabel) actionLabel.textContent = '+ Tambah peranan';
+        if (actionLabel) actionLabel.textContent = 'Tambah peranan';
         if (searchInput) searchInput.placeholder = 'Cari peranan...';
       } else {
         if (actionLabel) actionLabel.textContent = 'Eksport Log';

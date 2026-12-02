@@ -1,0 +1,14 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "overused-font",
+        "value": "plus jakarta sans",
+        "createdAt": "2026-12-02T01:31:34.993Z",
+        "reason": "Incumbent portal typeface kept: the user chose restructure-only, keeping the current red/white look (2026-12-02); a font change is a visual-world decision that was not requested"
+      }
+    ]
+  }
+}

@@ -44,6 +44,12 @@ export default async function handler(req, res) {
   if (!ctx) return;
   const actor = ctx.actor; // from verified JWT + staff_roles, never from the body
 
+  // Regenerate / revoke an existing invitation (kept in this file: the project is at
+  // Vercel's 12-function limit, so it cannot get its own endpoint).
+  if (req.body && req.body.invitationAction) {
+    return handleInvitationAction(req, res, ctx, actor);
+  }
+
   try {
     const {
       fullName,
@@ -198,6 +204,141 @@ export default async function handler(req, res) {
       error: 'Ralat pelayan semasa menjana jemputan pemandu.',
       code: 'SERVER_ERROR'
     });
+  }
+}
+
+function buildActivationLink(req, code, email) {
+  const origin = (process.env.APP_BASE_URL || (req.headers.host ? `https://${req.headers.host}` : 'https://alfarhainambulance.vercel.app')).replace(/\/+$/, '');
+  return `${origin}/?act=${encodeURIComponent(code)}&email=${encodeURIComponent(email)}`;
+}
+
+/**
+ * POST /api/driver/invite with { invitationAction, invitationId }
+ *   REGENERATE: cancels an active invitation and issues a new code with the same details.
+ *   REVOKE:     cancels an active invitation.
+ * Only invitations still in status 'Dihantar' can be changed, and only within the
+ * caller's branch. Both actions are written to driver_audit_logs.
+ */
+async function handleInvitationAction(req, res, ctx, actor) {
+  const action = String(req.body.invitationAction || '').toUpperCase();
+  const invitationId = String(req.body.invitationId || '');
+  if (!['REGENERATE', 'REVOKE'].includes(action) || !invitationId) {
+    return res.status(400).json({ success: false, error: 'Tindakan jemputan tidak sah.', code: 'INVALID_INVITATION_ACTION' });
+  }
+
+  const supabase = getSupabaseAdmin();
+  if (!supabase) {
+    if (!isDevServer()) {
+      return res.status(503).json({ success: false, error: 'Pelayan belum dikonfigurasi.', code: 'SERVER_NOT_CONFIGURED' });
+    }
+    // Local dev server without a database: nothing is stored.
+    if (action === 'REVOKE') {
+      return res.status(200).json({ success: true, message: 'Jemputan dibatalkan (Mod Tempatan, tidak disimpan).' });
+    }
+    const devCode = generateSecureCode();
+    return res.status(200).json({
+      success: true,
+      message: 'Kod baharu dijana (Mod Tempatan, tidak disimpan).',
+      plainCode: devCode,
+      activationLink: buildActivationLink(req, devCode, 'dev@localhost')
+    });
+  }
+
+  try {
+    const { data: inv, error: findErr } = await supabase
+      .from('driver_invitations')
+      .select('id, full_name, email, phone, branch_id, assigned_plate, status, internal_notes')
+      .eq('id', invitationId)
+      .maybeSingle();
+    if (findErr) throw findErr;
+    if (!inv) {
+      return res.status(404).json({ success: false, error: 'Jemputan tidak ditemui.', code: 'INVITATION_NOT_FOUND' });
+    }
+    if (!canAccessBranch(actor, inv.branch_id)) {
+      return res.status(403).json({
+        success: false,
+        error: `Akses ditolak: Anda hanya boleh mengurus jemputan bagi cawangan ${actor.branchId}.`,
+        code: 'CROSS_BRANCH_FORBIDDEN'
+      });
+    }
+    if (inv.status !== 'Dihantar') {
+      return res.status(409).json({
+        success: false,
+        error: 'Hanya jemputan yang masih aktif (Dihantar) boleh dijana semula atau dibatalkan.',
+        code: 'INVITATION_NOT_ACTIVE'
+      });
+    }
+
+    const nowIso = new Date().toISOString();
+    const { error: revokeErr } = await supabase
+      .from('driver_invitations')
+      .update({
+        status: 'Dibatalkan',
+        revoked_at: nowIso,
+        revoked_reason: action === 'REGENERATE' ? 'Digantikan oleh kod baharu' : 'Dibatalkan oleh pentadbir',
+        updated_at: nowIso
+      })
+      .eq('id', inv.id)
+      .eq('status', 'Dihantar');
+    if (revokeErr) throw revokeErr;
+
+    const auditBase = {
+      actor_id: ctx.isDevFallback ? null : actor.id,
+      actor_name: actor.name || 'Pentadbir HQ',
+      actor_role: actor.role || 'hq_admin',
+      target_email: inv.email,
+      branch_id: inv.branch_id
+    };
+
+    if (action === 'REVOKE') {
+      await supabase.from('driver_audit_logs').insert({
+        ...auditBase,
+        action: 'JEMPUTAN_DIBATALKAN',
+        reason: 'Jemputan dibatalkan oleh pentadbir.',
+        details: { invitation_id: inv.id }
+      });
+      return res.status(200).json({ success: true, message: 'Jemputan telah dibatalkan.' });
+    }
+
+    const plainCode = generateSecureCode();
+    const { data: inserted, error: insertErr } = await supabase
+      .from('driver_invitations')
+      .insert({
+        code_hash: hashToken(plainCode),
+        masked_code: maskCode(plainCode),
+        full_name: inv.full_name,
+        email: inv.email,
+        phone: inv.phone,
+        branch_id: inv.branch_id,
+        assigned_plate: inv.assigned_plate || null,
+        status: 'Dihantar',
+        delivery_status: 'Manual',
+        internal_notes: inv.internal_notes || null,
+        expires_at: new Date(Date.now() + 48 * 60 * 60 * 1000).toISOString(),
+        created_by: ctx.isDevFallback ? null : actor.id,
+        created_by_name: actor.name || 'Pentadbir HQ'
+      })
+      .select('id, masked_code, expires_at')
+      .single();
+    if (insertErr) throw insertErr;
+
+    await supabase.from('driver_audit_logs').insert({
+      ...auditBase,
+      action: 'JEMPUTAN_DIJANA_SEMULA',
+      reason: 'Kod jemputan baharu dijana; kod lama dibatalkan.',
+      details: { old_invitation_id: inv.id, invitation_id: inserted.id, masked_code: inserted.masked_code }
+    });
+
+    return res.status(201).json({
+      success: true,
+      message: 'Kod jemputan baharu berjaya dijana.',
+      invitation: inserted,
+      plainCode, // shown once for manual sharing, never stored in plain text
+      activationLink: buildActivationLink(req, plainCode, inv.email)
+    });
+  } catch (err) {
+    console.error('Error in /api/driver/invite (invitation action):', err);
+    return res.status(500).json({ success: false, error: 'Ralat pelayan semasa mengemas kini jemputan.', code: 'SERVER_ERROR' });
   }
 }
 
