@@ -449,7 +449,7 @@ function renderBookingsTable() {
   if (filtered.length === 0) {
     tbody.innerHTML = `
       <tr>
-        <td colspan="8" style="text-align: center; padding: 48px 16px; color: #64748B;">
+        <td colspan="7" style="text-align: center; padding: 48px 16px; color: #64748B;">
           <div style="font-size: 2.5rem; margin-bottom: 10px;">📋</div>
           <strong style="color: #0F172A; display: block; font-size: 1.05rem; margin-bottom: 4px;">Tiada Rekod Tempahan Ditemui</strong>
           <span style="font-size: 0.82rem; color: #64748B;">Cuba ubah kriteria carian atau klik tab status lain di atas.</span>
@@ -467,98 +467,71 @@ function renderBookingsTable() {
     // Schedule formatting (Asia/Kuala_Lumpur)
     const isSched = Boolean(b.is_scheduled || b.isScheduled);
     const schedTime = b.scheduled_time || b.scheduledTime;
-    let schedDisplay = `<span style="display:inline-flex;align-items:center;gap:4px;color:#D97706;font-weight:700;">⚡ Secepat mungkin</span>`;
+    let schedDisplay = '<span class="bk-asap">Secepat mungkin</span>';
     if (isSched && schedTime) {
       try {
         const d = new Date(schedTime);
-        schedDisplay = `<span style="color:#0F172A;font-weight:700;">📅 ${d.toLocaleDateString('ms-MY', { day: '2-digit', month: 'short' })}, ${d.toLocaleTimeString('ms-MY', { hour: '2-digit', minute: '2-digit' })}</span>`;
+        schedDisplay = `<span class="bk-when">${d.toLocaleDateString('ms-MY', { day: '2-digit', month: 'short' })}, ${d.toLocaleTimeString('ms-MY', { hour: '2-digit', minute: '2-digit' })}</span>`;
       } catch (e) {
-        schedDisplay = `<span style="color:#0F172A;font-weight:700;">📅 Dijadualkan</span>`;
+        schedDisplay = '<span class="bk-when">Dijadualkan</span>';
       }
     }
 
-    // Customer info
     const patientName = b.patient_name || b.patientName || 'Pesakit AMC';
-    const patientPhone = b.patient_phone || b.patientPhone || '—';
-
-    // Route
+    const patientPhone = b.patient_phone || b.patientPhone || '';
     const origin = b.origin_name || b.pickup_address || b.pickupAddress || 'Pengambilan';
     const dest = b.destination_name || b.destinationName || 'Destinasi';
-
-    // Package
     const pkgName = b.package_name || b.trip_type || b.tripType || 'Kecemasan Standard';
+    const distanceKm = Number(b.distance_km || b.distanceKm || 0);
 
-    // Payment status badge
     const payStatus = (b.payment_status || b.paymentStatus || 'unpaid').toLowerCase();
     const payBadge = payStatus === 'paid'
-      ? `<span class="badge-status-pill green">✓ Telah Bayar</span>`
+      ? '<span class="badge-status-pill green">Telah dibayar</span>'
       : (payStatus === 'deposit'
-        ? `<span class="badge-status-pill amber">Deposit RM100</span>`
-        : `<span class="badge-status-pill grey">Belum Bayar</span>`);
+        ? '<span class="badge-status-pill amber">Deposit RM100</span>'
+        : '<span class="badge-status-pill grey">Belum dibayar</span>');
 
-    // Assigned resources
     const plate = b.plate_number || b.plateNumber;
     const driver = b.driver_name || b.driverName;
     const provider = b.assigned_provider_name || b.assignedProviderName || 'Al-Farhain AMC';
-    let resourceDisplay = `<span style="display:inline-block;padding:2px 8px;border-radius:4px;background:#FEF3C7;color:#92400E;font-size:0.72rem;font-weight:700;">⚠️ Perlu Agihan</span>`;
+    let resourceDisplay = '<span class="bk-need-assign">Perlu agihan</span>';
     if (plate && driver) {
-      resourceDisplay = `
-        <div style="font-size: 0.8rem; font-weight: 800; color: #0F172A; display:flex; align-items:center; gap:4px;">
-          <span>🚑</span> <span>${escapeHtml(plate)}</span>
-        </div>
-        <div style="font-size: 0.74rem; color: #334155; font-weight: 600;">👨‍✈️ ${escapeHtml(driver)}</div>
-        <div style="font-size: 0.68rem; color: #059669; font-weight: 700;">${escapeHtml(provider)}</div>
-      `;
+      resourceDisplay = `<div class="bk-plate">${escapeHtml(plate)}</div><div class="bk-sub">${escapeHtml(driver)}</div><div class="bk-provider">${escapeHtml(provider)}</div>`;
     }
 
-    // Amount
     const amount = Number(b.total_fare || b.totalFare || 250.00);
 
     return `
-      <tr class="${isSelected ? 'selected-row' : ''}" data-inv="${escapeHtml(inv)}" style="cursor: pointer; transition: background-color 0.15s;">
+      <tr class="${isSelected ? 'selected-row' : ''}" data-inv="${escapeHtml(inv)}">
         <td>
-          <div style="display:flex;align-items:center;gap:6px;">
-            <strong style="color: var(--amc-red); font-size: 0.88rem; font-weight: 900;">${escapeHtml(inv)}</strong>
+          <div class="bk-ref">${escapeHtml(inv)}</div>
+          <div class="bk-name">${escapeHtml(patientName)}</div>
+          ${patientPhone ? `<div class="bk-sub">${escapeHtml(patientPhone)}</div>` : ''}
+        </td>
+        <td>
+          <div>${schedDisplay}</div>
+          <div class="bk-sub">Dihantar ${formatTimestamp(b.created_at)}</div>
+        </td>
+        <td>
+          <div class="bk-route" title="${escapeHtml(origin)}"><span class="bk-dot bk-dot-a"></span><span><b>Dari</b> ${escapeHtml(origin)}</span></div>
+          <div class="bk-route" title="${escapeHtml(dest)}"><span class="bk-dot bk-dot-b"></span><span><b>Ke</b> ${escapeHtml(dest)}</span></div>
+          ${distanceKm > 0 ? `<div class="bk-sub">${distanceKm.toFixed(1)} km</div>` : ''}
+        </td>
+        <td>
+          <div class="bk-pkg">${escapeHtml(pkgName)}</div>
+          <div class="bk-price">RM ${amount.toFixed(2)}</div>
+        </td>
+        <td>
+          <div class="bk-status-stack">
+            <span class="badge-status-pill bk-status-pill" style="background: ${custStatus.badgeBg}; color: ${custStatus.badgeColor};">${custStatus.label}</span>
+            ${payBadge}
+            ${b.cancellation_requested ? '<span class="badge-status-pill red">Mohon batal</span>' : ''}
+            ${b.reschedule_requested ? '<span class="badge-status-pill amber">Mohon tukar jadual</span>' : ''}
           </div>
-          <div style="font-size: 0.8rem; font-weight: 800; color: #0F172A; margin-top: 2px;">${escapeHtml(patientName)}</div>
-          <div style="font-size: 0.72rem; color: #64748B;">📞 ${escapeHtml(patientPhone)}</div>
         </td>
-        <td>
-          <div style="font-size: 0.8rem;">${schedDisplay}</div>
-          <div style="font-size: 0.7rem; color: #64748B; margin-top: 2px;">Dihantar: ${formatTimestamp(b.created_at)}</div>
-        </td>
-        <td>
-          <div style="font-size: 0.8rem; color: #0F172A; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${escapeHtml(origin)}">
-            <span style="color: #10B981; font-weight: 900;">●</span> <b>A:</b> ${escapeHtml(origin)}
-          </div>
-          <div style="font-size: 0.8rem; color: #0F172A; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 2px;" title="${escapeHtml(dest)}">
-            <span style="color: #EF4444; font-weight: 900;">●</span> <b>D:</b> ${escapeHtml(dest)}
-          </div>
-          <div style="font-size: 0.7rem; color: #64748B; margin-top: 2px; font-weight: 600;">
-            📍 Jarak: ${Number(b.distance_km || b.distanceKm || 25).toFixed(1)} km
-          </div>
-        </td>
-        <td>
-          <div style="font-size: 0.82rem; font-weight: 800; color: #0F172A;">${escapeHtml(pkgName)}</div>
-          <div style="font-size: 0.82rem; color: #059669; font-weight: 900; margin-top: 2px;">RM ${amount.toFixed(2)}</div>
-        </td>
-        <td>
-          <span class="badge-status-pill" style="background: ${custStatus.badgeBg}; color: ${custStatus.badgeColor}; border: 1px solid rgba(0,0,0,0.08); font-size: 0.74rem; font-weight: 800; padding: 4px 10px; border-radius: 999px; display: inline-flex; align-items: center; gap: 5px;">
-            <span>${custStatus.icon}</span> <span>${custStatus.label}</span>
-          </span>
-          ${b.cancellation_requested ? `<div style="margin-top:4px; display:inline-block; background:#FEF2F2; color:#991B1B; font-size:0.68rem; font-weight:800; padding:2px 6px; border-radius:4px; border:1px solid #FECACA;">⚠️ Mohon Batal</div>` : ''}
-          ${b.reschedule_requested ? `<div style="margin-top:4px; display:inline-block; background:#FEF3C7; color:#92400E; font-size:0.68rem; font-weight:800; padding:2px 6px; border-radius:4px; border:1px solid #FDE68A;">⏳ Mohon Jadual</div>` : ''}
-        </td>
-        <td>
-          ${payBadge}
-        </td>
-        <td>
-          ${resourceDisplay}
-        </td>
-        <td style="text-align: center;">
-          <button type="button" class="btn-table-action-primary btn-open-drawer" data-inv="${escapeHtml(inv)}" title="Buka panel kawalan operasi tempahan ini">
-            <span>⚙️</span> <span>Urus</span>
-          </button>
+        <td>${resourceDisplay}</td>
+        <td class="bk-action-cell">
+          <button type="button" class="btn-table-action-primary btn-open-drawer" data-inv="${escapeHtml(inv)}" title="Buka panel kawalan tempahan ini">Urus</button>
         </td>
       </tr>
     `;
