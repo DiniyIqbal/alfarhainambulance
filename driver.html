@@ -26,8 +26,33 @@
   <link rel="stylesheet" href="/src/style.css">
   <link rel="stylesheet" href="/src/driver/driver.css">
   <link rel="stylesheet" href="/src/neumorphism.css">
+  <link rel="stylesheet" href="/src/splash.css">
 </head>
 <body class="driver-body">
+  <!-- Launch splash (shown once per session, before the login screen) -->
+  <div class="afams-splash" id="afamsSplash" role="status" aria-label="Memuatkan Al-Farhain Ambulans">
+    <div class="afams-splash__tile"><img class="afams-splash__emblem" src="/al-farhain-emblem.png" alt=""></div>
+    <p class="afams-splash__eyebrow">24/7 Care &bull; Fast Response</p>
+    <h1 class="afams-splash__name">AL-FARHAIN</h1>
+    <p class="afams-splash__sub">Ambulance &middot; Pemandu</p>
+    <div class="afams-splash__bar" aria-hidden="true"></div>
+  </div>
+  <script>
+    (function () {
+      var el = document.getElementById('afamsSplash');
+      if (!el) return;
+      var shown = false;
+      try { shown = sessionStorage.getItem('afams_splash_seen') === '1'; } catch (e) {}
+      if (shown) { el.parentNode.removeChild(el); return; }
+      try { sessionStorage.setItem('afams_splash_seen', '1'); } catch (e) {}
+      var still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      setTimeout(function () {
+        el.classList.add('is-leaving');
+        setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 500);
+      }, still ? 900 : 1900);
+    })();
+  </script>
+
 
   <div class="driver-app-shell">
     

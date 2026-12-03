@@ -1,0 +1,137 @@
+/* =========================================================================
+   ENTRANCE: camera-follow ambulance intro, then the emergency popup,
+   then the normal login screen. Patient app only (see src/entrance.js).
+   ========================================================================= */
+
+/* ---------- Intro: camera follows the ambulance (top-down) ---------- */
+.afi-overlay{position:fixed;inset:0;z-index:100000;background:#fff;overflow:hidden;opacity:0;animation:afi-in .35s ease forwards}
+.afi-overlay.afi-out{animation:afi-out .65s cubic-bezier(.4,0,.2,1) forwards}
+.afi-overlay.afi-out .afi-brand{transform:translateY(-10px);transition:transform .65s ease}
+.afi-map{position:absolute;top:0;bottom:0;left:50%;width:100%;max-width:560px;transform:translateX(-50%);
+  -webkit-mask-image:radial-gradient(ellipse 62% 48% at 50% 40%,#000 35%,transparent 100%);
+          mask-image:radial-gradient(ellipse 62% 48% at 50% 40%,#000 35%,transparent 100%);
+  opacity:0;animation:afi-map-in .9s ease .1s forwards}
+.afi-map svg{display:block;width:100%;height:100%}
+.afi-world{will-change:transform}
+.afi-grid{fill:none;stroke:#eef2f6;stroke-width:12;stroke-linecap:round}
+.afi-block{fill:#f6f8fb}
+.afi-edge{fill:none;stroke:#d5dce5;stroke-width:42;stroke-linecap:round;stroke-linejoin:round;opacity:.6}
+.afi-road{fill:none;stroke:#e6ebf1;stroke-width:38;stroke-linecap:round;stroke-linejoin:round}
+.afi-line{fill:none;stroke:#fff;stroke-width:2.5;stroke-dasharray:10 12}
+.afi-pin{opacity:0;animation:afi-pin .6s ease 1.4s forwards}
+.afi-red{animation:afi-blink .5s steps(1) infinite}
+.afi-blue{animation:afi-blink .5s steps(1) infinite .25s}
+.afi-glow-r{animation:afi-glow .5s steps(1) infinite}
+.afi-glow-b{animation:afi-glow .5s steps(1) infinite .25s}
+
+.afi-brand{position:absolute;left:0;right:0;top:57%;display:flex;flex-direction:column;align-items:center;text-align:center;padding:0 24px;pointer-events:none}
+.afi-logo{width:64px;height:64px;margin-bottom:12px;opacity:0;transform:scale(.6);animation:afi-logo .6s cubic-bezier(.34,1.56,.64,1) .9s forwards}
+.afi-logo img,.afi-logo svg{width:100%;height:100%;object-fit:contain;display:block}
+.afi-word{margin:0;font-size:clamp(36px,11vw,48px);line-height:1;font-weight:800;letter-spacing:-.01em;color:#25313c;white-space:nowrap}
+.afi-word .c{display:inline-block;opacity:0;transform:translateY(16px);filter:blur(5px);
+  animation:afi-char .55s cubic-bezier(.2,.8,.2,1) forwards;animation-delay:calc(1.05s + var(--i) * 45ms)}
+.afi-word .acc{color:#1fa39a}
+.afi-sub{margin:12px 0 0;font-size:11px;font-weight:700;letter-spacing:.42em;padding-left:.42em;color:#c61e2f;opacity:0;animation:afi-up .5s ease 1.6s forwards}
+.afi-tag{margin:10px 0 0;max-width:280px;font-size:13px;line-height:1.5;color:#7b8794;opacity:0;animation:afi-up .6s ease 1.85s forwards}
+
+.afi-skip{position:absolute;right:14px;bottom:calc(14px + env(safe-area-inset-bottom));padding:10px 14px;border:0;border-radius:10px;
+  background:rgba(241,245,249,.95);color:#475569;font:inherit;font-size:14px;cursor:pointer}
+.afi-skip:focus-visible{outline:3px solid #25313c;outline-offset:2px}
+
+@keyframes afi-in{to{opacity:1}}
+@keyframes afi-out{from{opacity:1}to{opacity:0}}
+@keyframes afi-map-in{to{opacity:1}}
+@keyframes afi-pin{from{opacity:0}to{opacity:1}}
+@keyframes afi-blink{0%{opacity:1}50%{opacity:.2}}
+@keyframes afi-glow{0%{opacity:1}50%{opacity:0}}
+@keyframes afi-logo{to{opacity:1;transform:none}}
+@keyframes afi-char{to{opacity:1;transform:none;filter:blur(0)}}
+@keyframes afi-up{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.afi-overlay,.afi-map,.afi-brand *{animation-duration:.01s!important;animation-delay:0s!important}}
+
+/* ---------- Emergency popup ---------- */
+.afe-overlay,.afe-overlay *{font-family:"Plus Jakarta Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+.afe-overlay{position:fixed;inset:0;z-index:100001;display:flex;align-items:center;justify-content:center;padding:16px;
+  background:rgba(20,10,12,.6);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);opacity:0;animation:afe-fade .25s ease forwards}
+.afe-card{position:relative;width:min(100%,400px);box-sizing:border-box;padding:18px 22px 24px;border-radius:28px;background:#fff;
+  color:#0b1118;text-align:center;box-shadow:0 24px 60px rgba(0,0,0,.28),0 2px 0 rgba(255,255,255,.6) inset;
+  opacity:0;transform:scale(.7) translateY(24px);animation:afe-pop .5s cubic-bezier(.34,1.56,.64,1) .12s forwards}
+.afe-head{display:flex;align-items:center;justify-content:space-between;min-height:44px}
+.afe-brand{display:flex;align-items:center;gap:9px;font-size:19px;font-weight:800;letter-spacing:.04em;color:#1fa39a}
+.afe-brand .lg{width:34px;height:34px;display:block}
+.afe-brand .lg img,.afe-brand .lg svg{width:100%;height:100%;object-fit:contain;display:block}
+.afe-close{width:40px;height:40px;margin-right:-6px;border:0;border-radius:50%;background:#f1f5f9;
+  color:#334155;font-size:24px;line-height:1;cursor:pointer;transition:background .2s,transform .25s cubic-bezier(.34,1.56,.64,1)}
+.afe-close:hover{background:#e2e8f0;transform:rotate(90deg)}
+.afe-close:active{transform:rotate(90deg) scale(.9)}
+.afe-close:focus-visible,.afe-btn:focus-visible{outline:3px solid #0b1118;outline-offset:3px}
+.afe-title{margin:20px 0 0;font-size:clamp(34px,10.5vw,44px);line-height:1;font-weight:800;letter-spacing:-.015em;color:#0b1118;
+  opacity:0;animation:afe-rise .5s cubic-bezier(.2,.8,.2,1) .28s forwards}
+.afe-sub{margin:10px 0 0;font-size:18px;font-weight:700;letter-spacing:.01em;color:#1e293b;
+  opacity:0;animation:afe-rise .5s cubic-bezier(.2,.8,.2,1) .36s forwards}
+.afe-live{display:inline-flex;align-items:center;gap:7px;margin-top:12px;padding:6px 12px;border-radius:999px;background:#eefaf3;
+  font-size:12.5px;font-weight:700;color:#0f7a3a;opacity:0;animation:afe-rise .5s cubic-bezier(.2,.8,.2,1) .44s forwards}
+.afe-live i{width:8px;height:8px;border-radius:50%;background:#16a34a;box-shadow:0 0 0 0 rgba(22,163,74,.6);animation:afe-live 1.6s ease-out infinite}
+.afe-actions{display:flex;gap:14px;margin-top:26px}
+.afe-btn{position:relative;overflow:hidden;isolation:isolate;flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;
+  box-sizing:border-box;min-height:112px;padding:16px 8px 14px;border-radius:26px 26px 26px 10px;
+  font-size:clamp(16px,4.8vw,19px);font-weight:800;letter-spacing:.01em;color:#fff;text-decoration:none;cursor:pointer;
+  -webkit-tap-highlight-color:transparent;opacity:0;transform:translateY(22px) scale(.94);
+  animation:afe-btn-in .55s cubic-bezier(.34,1.56,.64,1) forwards;
+  transition:transform .2s cubic-bezier(.34,1.56,.64,1),box-shadow .2s ease}
+.afe-btn::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(180deg,rgba(255,255,255,.22),rgba(255,255,255,0) 55%)}
+.afe-btn.wa{border-radius:26px 26px 10px 26px;background:linear-gradient(160deg,#22b533,#0f8a12);box-shadow:0 10px 22px rgba(18,138,18,.35);animation-delay:.5s}
+.afe-btn.call{background:linear-gradient(160deg,#ef2a1d,#c40d00);box-shadow:0 10px 24px rgba(212,17,0,.4);animation-delay:.6s,1.4s;
+  animation-name:afe-btn-in,afe-glow;animation-duration:.55s,2.2s;animation-iteration-count:1,infinite;animation-fill-mode:forwards,none}
+.afe-btn.call::after{content:"";position:absolute;top:0;bottom:0;width:40%;left:-60%;z-index:-1;
+  background:linear-gradient(100deg,transparent,rgba(255,255,255,.35),transparent);transform:skewX(-20deg);animation:afe-shine 3.6s ease-in-out 1.6s infinite}
+.afe-btn:hover{transform:translateY(-3px) scale(1.02)}
+.afe-btn:active{transform:scale(.96)}
+.afe-badge{display:flex;align-items:center;justify-content:center;width:54px;height:54px;border-radius:50%;
+  background:rgba(255,255,255,.18);box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.28)}
+.afe-btn.wa:hover .afe-badge svg{animation:afe-bob .6s ease}
+.afe-badge svg.i{width:30px;height:30px}
+.afe-rip{position:absolute;border-radius:50%;background:rgba(255,255,255,.45);transform:scale(0);pointer-events:none;z-index:-1;animation:afe-rip .6s ease-out forwards}
+.afe-icon{position:relative;width:54px;height:54px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+  background:rgba(255,255,255,.18);box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.28)}
+.afe-icon::before,.afe-icon::after{content:"";position:absolute;inset:0;border-radius:50%;border:2px solid rgba(255,255,255,.85);
+  opacity:0;animation:afe-ring 1.8s ease-out infinite}
+.afe-icon::after{animation-delay:.9s}
+.afe-icon svg{width:28px;height:28px;animation:afe-shake 1.8s ease-in-out infinite;transform-origin:center}
+.afe-overlay.afe-out{animation:afe-fade-out .2s ease forwards}
+.afe-overlay.afe-out .afe-card{animation:afe-leave .2s ease forwards}
+@keyframes afe-fade{to{opacity:1}}
+@keyframes afe-fade-out{from{opacity:1}to{opacity:0}}
+@keyframes afe-pop{to{opacity:1;transform:none}}
+@keyframes afe-rise{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+@keyframes afe-btn-in{to{opacity:1;transform:none}}
+@keyframes afe-leave{from{opacity:1;transform:none}to{opacity:0;transform:scale(.9) translateY(12px)}}
+@keyframes afe-ring{0%{opacity:.8;transform:scale(1)}100%{opacity:0;transform:scale(1.8)}}
+@keyframes afe-shake{0%,60%,100%{transform:rotate(0)}10%{transform:rotate(-14deg)}20%{transform:rotate(14deg)}30%{transform:rotate(-10deg)}40%{transform:rotate(10deg)}}
+@keyframes afe-glow{0%,100%{box-shadow:0 10px 24px rgba(212,17,0,.4),0 0 0 0 rgba(239,42,29,.45)}50%{box-shadow:0 10px 28px rgba(212,17,0,.5),0 0 0 9px rgba(239,42,29,0)}}
+@keyframes afe-shine{0%,55%{left:-60%}100%{left:140%}}
+@keyframes afe-live{0%{box-shadow:0 0 0 0 rgba(22,163,74,.55)}100%{box-shadow:0 0 0 8px rgba(22,163,74,0)}}
+@keyframes afe-bob{0%,100%{transform:translateY(0)}40%{transform:translateY(-5px) rotate(-8deg)}70%{transform:translateY(0) rotate(6deg)}}
+@keyframes afe-rip{to{transform:scale(4);opacity:0}}
+@media (max-width:520px){
+  .afe-overlay{align-items:flex-end;padding:0}
+  .afe-card{width:100%;border-radius:28px 28px 0 0;padding-bottom:calc(26px + env(safe-area-inset-bottom));
+    transform:translateY(100%);animation-name:afe-sheet}
+  .afe-overlay.afe-out .afe-card{animation:afe-sheet-out .2s ease forwards}
+}
+@keyframes afe-sheet{0%{opacity:1;transform:translateY(100%)}70%{opacity:1;transform:translateY(-6px)}100%{opacity:1;transform:none}}
+@keyframes afe-sheet-out{from{opacity:1;transform:none}to{opacity:1;transform:translateY(100%)}}
+@media (prefers-reduced-motion:reduce){
+  .afe-overlay,.afe-card,.afe-title,.afe-sub,.afe-live,.afe-btn{animation-duration:.01s!important;animation-delay:0s!important;animation-iteration-count:1!important}
+  .afe-btn{opacity:1;transform:none}
+  .afe-icon::before,.afe-icon::after,.afe-icon svg,.afe-btn.call::after,.afe-live i{animation:none}
+}
+
+/* The real login card eases up once the entrance ends */
+.afi-rise > *{animation:afi-rise-in .6s cubic-bezier(.2,.8,.2,1) both}
+.afi-rise > :nth-child(2){animation-delay:.07s}
+.afi-rise > :nth-child(3){animation-delay:.14s}
+.afi-rise > :nth-child(4){animation-delay:.21s}
+.afi-rise > :nth-child(5){animation-delay:.28s}
+@keyframes afi-rise-in{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.afi-rise > *{animation:none}}
