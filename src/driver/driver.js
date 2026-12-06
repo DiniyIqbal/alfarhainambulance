@@ -11,6 +11,7 @@ import {
   updateBookingStatusInSupabase,
   fetchActiveMissionForDriver,
   subscribeToUnifiedSync,
+  createLiveSyncHeartbeat,
   DEMO_MODE
 } from '../services/supabaseClient.js';
 import { playSuccessChime, playClickSound, playEmergencyAlertSiren as playAlertSound } from '../utils/soundFx.js';
@@ -593,6 +594,8 @@ function showDriverToast(msg) {
   }, 4500);
 }
 
+let driverSyncHeartbeat = null;
+
 async function initDriverRealtimeSync() {
   // 1. Initial fetch of active mission
   const initial = await fetchActiveMissionForDriver(state.activeMission.ambulancePlate);
@@ -604,8 +607,10 @@ async function initDriverRealtimeSync() {
   subscribeToUnifiedSync({
     onNewBooking: (newBooking) => {
       const assignedPlate = (newBooking.plate_number || newBooking.plateNumber || '').toUpperCase().trim();
-      const isAssigned = newBooking.assignment_status === 'assigned' || Boolean(assignedPlate);
-      if (isAssigned) {
+      const myPlate = (state.activeMission.ambulancePlate || '').toUpperCase().trim();
+      const isAssignedToMe = (newBooking.assignment_status === 'assigned' || Boolean(assignedPlate)) &&
+        (!assignedPlate || !myPlate || assignedPlate === myPlate);
+      if (isAssignedToMe) {
         console.info('[Driver Sync] Assigned new mission detected:', newBooking);
         playAlertSound();
         applyBookingToDriverState(newBooking, true);
@@ -618,24 +623,61 @@ async function initDriverRealtimeSync() {
       const inv = updatedBooking.invoice_number || updatedBooking.invoiceNumber;
       const assignedPlate = (updatedBooking.plate_number || updatedBooking.plateNumber || '').toUpperCase().trim();
       const myPlate = (state.activeMission.ambulancePlate || 'VPQ 7606').toUpperCase().trim();
+      const bStatus = (updatedBooking.booking_status || '').toLowerCase();
+      const isCancelledOrRejected = bStatus === 'cancelled' || bStatus === 'rejected';
       const isAssignedToMe = (updatedBooking.assignment_status === 'assigned' || Boolean(assignedPlate)) &&
         (!assignedPlate || !myPlate || assignedPlate === myPlate);
 
       if (inv === state.activeMission.code) {
+        if (isCancelledOrRejected) {
+          applyBookingToDriverState(updatedBooking, false);
+          showDriverToast(`⚠️ Tugasan ${inv} telah dibatalkan oleh HQ.`);
+          return;
+        }
         applyBookingToDriverState(updatedBooking, false);
         showDriverToast(`🔄 Status Tugasan ${inv} Dikemas Kini: ${updatedBooking.status || updatedBooking.trip_status || 'Aktif'}`);
-      } else if (isAssignedToMe) {
+      } else if (isAssignedToMe && !isCancelledOrRejected) {
         // Newly assigned mission from Admin Portal!
         playAlertSound();
         applyBookingToDriverState(updatedBooking, true);
         showDriverToast(`🚨 Tugasan Baharu Diagihkan HQ: ${inv} (${assignedPlate || myPlate})`);
       }
     },
+    onDeleteBooking: (deletedBooking) => {
+      const inv = deletedBooking?.invoice_number || deletedBooking?.invoiceNumber;
+      if (inv && inv === state.activeMission.code) {
+        showDriverToast(`⚠️ Rekod tugasan ${inv} telah dipadamkan oleh HQ.`);
+      }
+    },
     onStatusChange: (status) => {
       const syncValEl = document.querySelector('.driver-status-card .driver-status-icon-wrap.sync ~ .driver-status-texts .driver-status-value');
       if (syncValEl) {
-        syncValEl.textContent = status?.connected ? 'Disegerak' : 'Luar Talian';
+        syncValEl.textContent = status?.connected ? 'Disegerak' : (status?.mode === 'reconnecting' ? 'Menyambung semula...' : 'Luar Talian');
         syncValEl.style.color = status?.connected ? '#10B981' : '#F59E0B';
+      }
+    }
+  });
+
+  // 3. Heartbeat reconciliation for mobile background suspend / reconnect
+  if (driverSyncHeartbeat) driverSyncHeartbeat.stop();
+  driverSyncHeartbeat = createLiveSyncHeartbeat({
+    intervalMs: 15000,
+    onRefresh: async () => {
+      const fresh = await fetchActiveMissionForDriver(state.activeMission.ambulancePlate);
+      if (!fresh) return;
+      const freshInv = fresh.invoice_number || fresh.invoiceNumber;
+      const isNewMission = Boolean(freshInv && freshInv !== state.activeMission.code && state.activeMission.code === 'TIADA TUGASAN');
+      const changed =
+        freshInv !== state.activeMission.code ||
+        fresh.status !== state.activeMission.status ||
+        (fresh.trip_status || '') !== (state.activeMission.tripStatus || '');
+
+      if (changed) {
+        if (isNewMission) {
+          playAlertSound();
+          showDriverToast(`🚨 Tugasan Baharu Diagihkan HQ: ${freshInv}`);
+        }
+        applyBookingToDriverState(fresh, isNewMission);
       }
     }
   });

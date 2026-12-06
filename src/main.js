@@ -2105,11 +2105,17 @@ function initFleetSection() {
     });
   });
 
-  function mapStatusToStage(status) {
+  function mapStatusToStage(status, tripStatus = '') {
+    const t = (tripStatus || '').toLowerCase().trim();
+    if (t === 'completed') return 5;
+    if (t === 'en_route_destination') return 4;
+    if (t === 'arrived_pickup') return 3;
+    if (t === 'en_route_pickup') return 2;
+
     const s = (status || '').toLowerCase();
-    if (s.includes('selesai') || s.includes('arrived') || s.includes('hospital')) return 5;
-    if (s.includes('transit') || s.includes('ke hospital')) return 4;
-    if (s.includes('lokasi') || s.includes('scene')) return 3;
+    if (s.includes('selesai') || s.includes('completed') || s.includes('tiba di hospital') || s.includes('arrived')) return 5;
+    if (s.includes('transit') || s.includes('ke hospital') || s.includes('menuju hospital') || s.includes('destinasi')) return 4;
+    if (s.includes('lokasi') || s.includes('scene') || s.includes('pengambilan')) return 3;
     if (s.includes('menuju') || s.includes('en route')) return 2;
     return 1;
   }
@@ -2120,20 +2126,32 @@ function initFleetSection() {
       const activeInv = localStorage.getItem('amc_active_invoice');
       const ref = updated.invoice_number || updated.invoiceNumber;
       if (!activeInv || ref === activeInv) {
-        if (updated.status) {
-          const stageNum = mapStatusToStage(updated.status);
+        if (updated.status || updated.trip_status || updated.tripStatus) {
+          const stageNum = mapStatusToStage(updated.status, updated.trip_status || updated.tripStatus);
           setStage(stageNum);
           playSuccessChime();
         }
+        if (updated.plate_number || updated.driver_name) {
+          const isPartner = updated.provider_type === 'partner_company' ||
+            (updated.assigned_provider_name && !updated.assigned_provider_name.toLowerCase().includes('al-farhain'));
+          updateCustomerProviderBanner(Boolean(isPartner), {
+            companyName: updated.assigned_provider_name || updated.partner_company_name || undefined,
+            plate: updated.plate_number || updated.plateNumber || undefined,
+            driver: updated.driver_name || updated.driverName || undefined
+          });
+        }
       }
-      renderUserProfileRecords();
+      scheduleProfileRecordsRefresh();
     },
     onNewBooking: (newBooking) => {
       const activeInv = localStorage.getItem('amc_active_invoice');
       if (!activeInv) {
         localStorage.setItem('amc_active_invoice', newBooking.invoice_number || newBooking.invoiceNumber);
       }
-      renderUserProfileRecords();
+      scheduleProfileRecordsRefresh();
+    },
+    onDeleteBooking: () => {
+      scheduleProfileRecordsRefresh();
     }
   });
 
@@ -5125,7 +5143,30 @@ function renderUserProfileDetails(overrideUser = null) {
   }
 }
 
+let profileRecordsRefreshTimer = null;
+let profileRecordsReqSeq = 0;
+
+function scheduleProfileRecordsRefresh() {
+  if (profileRecordsRefreshTimer) clearTimeout(profileRecordsRefreshTimer);
+  profileRecordsRefreshTimer = setTimeout(() => {
+    profileRecordsRefreshTimer = null;
+    renderUserProfileRecords();
+  }, 250);
+}
+
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      const profileView = document.getElementById('profile-view');
+      if (profileView && (profileView.classList.contains('active') || profileView.style.display === 'block')) {
+        scheduleProfileRecordsRefresh();
+      }
+    }
+  });
+}
+
 async function renderUserProfileRecords() {
+  const seq = ++profileRecordsReqSeq;
   const container = document.getElementById('profilePurchasedRecordsList');
   const countBadge = document.getElementById('purchasedRecordsCount');
   if (!container) return;
@@ -5146,6 +5187,8 @@ async function renderUserProfileRecords() {
   } catch (err) {
     console.warn('Notice fetching patient bookings:', err);
   }
+
+  if (seq !== profileRecordsReqSeq) return;
 
   // 2. Clean slate: do not auto-seed demo trips when the patient has 0 bookings
   if (!Array.isArray(records)) records = [];

@@ -16,10 +16,9 @@ import {
   fetchPatientBookingsFromSupabase,
   saveLocalBookingCache,
   broadcastSyncEvent,
-  subscribeToUnifiedSync
-} from './supabaseClient.js';
-
-import {
+  subscribeToUnifiedSync,
+  createLiveSyncHeartbeat,
+  isSupabaseConfigured,
   getStoredUserProfile
 } from './supabaseClient.js';
 
@@ -32,6 +31,79 @@ let currentTab = 'aktif';
 let currentSearch = '';
 let cachedBookings = [];
 let customerLiveMap = null;
+let loadRequestSeq = 0;
+let silentReconcileTimer = null;
+let customerSyncHeartbeat = null;
+let lastRenderedModalSig = null;
+
+function getCustSyncSig(b) {
+  if (!b) return '';
+  return [
+    b.updated_at || '',
+    b.version || '',
+    b.booking_status || '',
+    b.assignment_status || '',
+    b.trip_status || '',
+    b.status || '',
+    b.payment_status || '',
+    Boolean(b.payment_requested),
+    Boolean(b.cancellation_requested),
+    Boolean(b.reschedule_requested),
+    b.scheduled_time || '',
+    b.plate_number || '',
+    b.driver_name || ''
+  ].join('|');
+}
+
+function doesBookingBelongToCustomer(booking, user) {
+  if (!booking) return false;
+  const inv = booking.invoice_number || booking.invoiceNumber;
+  if (inv && cachedBookings.some(b => (b.invoice_number || b.invoiceNumber) === inv)) {
+    return true;
+  }
+  try {
+    const activeInv = localStorage.getItem('amc_active_invoice');
+    if (activeInv && inv === activeInv) return true;
+  } catch (_) {}
+
+  if (!user) return false;
+  if (user.id && booking.patient_user_id && user.id === booking.patient_user_id) return true;
+  const uEmail = (user.email || '').toLowerCase().trim();
+  const bEmail = (booking.patient_email || booking.patientEmail || '').toLowerCase().trim();
+  if (uEmail && bEmail && uEmail === bEmail) return true;
+  const uPhone = (user.user_metadata?.phone || '').replace(/[^0-9]/g, '');
+  const bPhone = (booking.patient_phone || booking.patientPhone || '').replace(/[^0-9]/g, '');
+  if (uPhone.length >= 7 && bPhone.length >= 7 && (uPhone.includes(bPhone) || bPhone.includes(uPhone))) {
+    return true;
+  }
+  return false;
+}
+
+function refreshOpenDetailsModalIfNeeded(bookingCandidate = null) {
+  const modal = document.getElementById('customerBookingDetailsModal');
+  const refTitle = document.getElementById('custDetailRefTitle');
+  if (!modal || !modal.classList.contains('show') || !refTitle) return;
+  const openInv = refTitle.textContent.trim();
+  if (!openInv) return;
+
+  const target = bookingCandidate && (bookingCandidate.invoice_number || bookingCandidate.invoiceNumber) === openInv
+    ? bookingCandidate
+    : cachedBookings.find(b => (b.invoice_number || b.invoiceNumber) === openInv);
+  if (!target) return;
+
+  const nextSig = getCustSyncSig(target);
+  if (nextSig !== lastRenderedModalSig) {
+    openCustomerBookingDetails(target);
+  }
+}
+
+function scheduleSilentReconcile() {
+  if (silentReconcileTimer) clearTimeout(silentReconcileTimer);
+  silentReconcileTimer = setTimeout(() => {
+    silentReconcileTimer = null;
+    loadAndRenderCustomerBookings({ silent: true });
+  }, 800);
+}
 
 export function initCustomerBookingModule(state) {
   appState = state;
@@ -52,20 +124,53 @@ export function initCustomerBookingModule(state) {
 
   // 5. Subscribe to Realtime / Unified Sync for live updates
   subscribeToUnifiedSync({
-    onNewBooking: () => {
-      loadAndRenderCustomerBookings();
-    },
-    onUpdateBooking: async (updatedBooking) => {
-      await loadAndRenderCustomerBookings();
-      // If customer currently has "Lihat Butiran" modal open for this booking, refresh it live!
-      const modal = document.getElementById('customerBookingDetailsModal');
-      const refTitle = document.getElementById('custDetailRefTitle');
-      const updatedInv = updatedBooking?.invoice_number || updatedBooking?.invoiceNumber;
-      if (modal && modal.classList.contains('show') && refTitle && updatedInv && refTitle.textContent.trim() === updatedInv) {
-        const fresh = cachedBookings.find(b => (b.invoice_number || b.invoiceNumber) === updatedInv) || updatedBooking;
-        openCustomerBookingDetails(fresh);
+    onNewBooking: (newBooking) => {
+      const user = getStoredUserProfile();
+      if (doesBookingBelongToCustomer(newBooking, user)) {
+        const inv = newBooking.invoice_number || newBooking.invoiceNumber;
+        const idx = cachedBookings.findIndex(b => (b.invoice_number || b.invoiceNumber) === inv);
+        if (idx >= 0) {
+          cachedBookings[idx] = { ...cachedBookings[idx], ...newBooking };
+        } else {
+          cachedBookings.unshift(newBooking);
+        }
+        renderCards();
       }
+      scheduleSilentReconcile();
+    },
+    onUpdateBooking: (updatedBooking) => {
+      const user = getStoredUserProfile();
+      const updatedInv = updatedBooking?.invoice_number || updatedBooking?.invoiceNumber;
+      if (doesBookingBelongToCustomer(updatedBooking, user)) {
+        const idx = cachedBookings.findIndex(b => (b.invoice_number || b.invoiceNumber) === updatedInv);
+        if (idx >= 0) {
+          cachedBookings[idx] = { ...cachedBookings[idx], ...updatedBooking };
+        } else {
+          cachedBookings.unshift(updatedBooking);
+        }
+        renderCards();
+        refreshOpenDetailsModalIfNeeded(idx >= 0 ? cachedBookings[idx] : updatedBooking);
+      }
+      scheduleSilentReconcile();
+    },
+    onDeleteBooking: (deletedBooking) => {
+      const delInv = deletedBooking?.invoice_number || deletedBooking?.invoiceNumber;
+      const delId = deletedBooking?.id;
+      cachedBookings = cachedBookings.filter(b => {
+        const bInv = b.invoice_number || b.invoiceNumber;
+        if (delInv && bInv && bInv === delInv) return false;
+        if (delId && b.id && b.id === delId) return false;
+        return true;
+      });
+      renderCards();
     }
+  });
+
+  // 6. Periodic + visibility/focus/online reconciliation heartbeat
+  if (customerSyncHeartbeat) customerSyncHeartbeat.stop();
+  customerSyncHeartbeat = createLiveSyncHeartbeat({
+    intervalMs: 15000,
+    onRefresh: () => loadAndRenderCustomerBookings({ silent: true })
   });
 }
 
@@ -271,34 +376,43 @@ function setupConfirmationModalListeners() {
 /**
  * 4. Loads bookings from Supabase + local cache and renders cards
  */
-export async function loadAndRenderCustomerBookings() {
+export async function loadAndRenderCustomerBookings({ silent = false } = {}) {
+  const seq = ++loadRequestSeq;
   const loading = document.getElementById('custBookingsLoading');
   const errorBox = document.getElementById('custBookingsError');
 
-  if (loading) loading.style.display = 'block';
-  if (errorBox) errorBox.style.display = 'none';
+  if (loading && !silent) loading.style.display = 'block';
+  if (errorBox && !silent) errorBox.style.display = 'none';
 
   try {
     const user = getStoredUserProfile() || { email: 'pesakit.demo@gmail.com' };
     const list = await fetchPatientBookingsFromSupabase(user);
 
-    let all = Array.isArray(list) ? list : [];
-    if (all.length === 0) {
+    // Guard against out-of-order async completion
+    if (seq !== loadRequestSeq) return;
+
+    let all = Array.isArray(list) ? list : null;
+    if (all === null || (all.length === 0 && !isSupabaseConfigured())) {
       try {
         const raw = localStorage.getItem('amc_all_bookings');
-        all = raw ? JSON.parse(raw) : [];
+        const fallback = raw ? JSON.parse(raw) : [];
+        if (all === null || fallback.length > 0) {
+          all = fallback;
+        }
       } catch (e) {
-        all = [];
+        all = all || [];
       }
     }
 
-    cachedBookings = all;
+    cachedBookings = Array.isArray(all) ? all : [];
     if (loading) loading.style.display = 'none';
     renderCards();
+    refreshOpenDetailsModalIfNeeded();
   } catch (err) {
+    if (seq !== loadRequestSeq) return;
     console.error('[CustomerBookingModule] Load error:', err);
     if (loading) loading.style.display = 'none';
-    if (errorBox) errorBox.style.display = 'block';
+    if (errorBox && !silent) errorBox.style.display = 'block';
   }
 }
 
@@ -518,6 +632,7 @@ export function openCustomerBookingDetails(booking) {
   if (!modal || !contentEl) return;
 
   const inv = booking.invoice_number || booking.invoiceNumber || 'AMC-0000';
+  lastRenderedModalSig = getCustSyncSig(booking);
   if (titleEl) titleEl.textContent = inv;
 
   const custStatus = deriveCustomerStatus(booking);

@@ -11,6 +11,9 @@ import {
   rejectBookingRequest,
   assignBookingResources,
   updateTripProgress,
+  markBookingCashPaid,
+  approveRescheduleRequest,
+  approveCancellationRequest,
   calculateAdminDashboardKpis,
   filterBookingsList,
   checkResourceConflicts,
@@ -21,7 +24,9 @@ import {
   fetchBookingsFromSupabase,
   saveLocalBookingCache,
   broadcastSyncEvent,
-  subscribeToUnifiedSync
+  subscribeToUnifiedSync,
+  createLiveSyncHeartbeat,
+  isSupabaseConfigured
 } from '../services/supabaseClient.js';
 
 import {
@@ -46,7 +51,9 @@ function notifyBookingsChanged() {
 }
 let activeAdminUser = { name: 'Pegawai Operasi HQ', email: 'pengurus@alfarhain.my', branch: 'kok_lanas' };
 let currentSelectedBookingId = null;
+let lastRenderedDrawerSig = null;
 let currentDrawerTab = 'tindakan'; // 'tindakan' | 'laluan' | 'invois' | 'audit'
+let adminSyncHeartbeat = null;
 let currentFilters = {
   tab: 'all',
   search: '',
@@ -56,6 +63,37 @@ let currentFilters = {
   provider: 'all',
   sortBy: 'date_desc'
 };
+
+function getBookingSyncSig(b) {
+  if (!b) return '';
+  return [
+    b.updated_at || '',
+    b.version || '',
+    b.booking_status || '',
+    b.assignment_status || '',
+    b.trip_status || '',
+    b.status || '',
+    b.payment_status || '',
+    Boolean(b.payment_requested),
+    Boolean(b.cancellation_requested),
+    Boolean(b.reschedule_requested),
+    b.scheduled_time || '',
+    b.plate_number || '',
+    b.driver_name || ''
+  ].join('|');
+}
+
+function refreshOpenDrawerIfNeeded() {
+  if (!currentSelectedBookingId) return;
+  const drawer = document.getElementById('bookingDetailDrawer');
+  if (!drawer || !drawer.classList.contains('open')) return;
+  const found = currentBookings.find(b => (b.invoice_number || b.invoiceNumber) === currentSelectedBookingId);
+  if (!found) return;
+  const nextSig = getBookingSyncSig(found);
+  if (nextSig !== lastRenderedDrawerSig) {
+    renderBookingDetailDrawer(found);
+  }
+}
 
 export async function initBookingManagementModule(portalState, showToast, playSuccessChime) {
   if (portalState?.currentUser) {
@@ -73,6 +111,21 @@ export async function initBookingManagementModule(portalState, showToast, playSu
     },
     onUpdateBooking: (updatedB) => {
       handleUpdatedBooking(updatedB);
+    },
+    onDeleteBooking: (deletedB) => {
+      handleDeletedBooking(deletedB);
+    }
+  });
+
+  // Periodic + visibility/focus/online reconciliation heartbeat
+  if (adminSyncHeartbeat) adminSyncHeartbeat.stop();
+  adminSyncHeartbeat = createLiveSyncHeartbeat({
+    intervalMs: 15000,
+    onRefresh: async () => {
+      await refreshBookingsData();
+      notifyBookingsChanged();
+      renderBookingDashboard();
+      refreshOpenDrawerIfNeeded();
     }
   });
 
@@ -84,7 +137,8 @@ export async function initBookingManagementModule(portalState, showToast, playSu
 }
 
 /**
- * Loads remote bookings, merges with local cache and preloaded records.
+ * Loads remote bookings cleanly. When Supabase returns data, remote is authoritative
+ * and only unsynced offline entries (_offlinePending === true) are preserved locally.
  */
 async function refreshBookingsData() {
   const remote = await fetchBookingsFromSupabase(100);
@@ -96,20 +150,26 @@ async function refreshBookingsData() {
     local = [];
   }
 
-  // Deduplicate by invoice_number
   const map = new Map();
   if (Array.isArray(remote)) {
     remote.forEach(b => {
       const inv = b.invoice_number || b.invoiceNumber;
       if (inv) map.set(inv, b);
     });
+    // Preserve only unsynced offline creations
+    local.forEach(b => {
+      const inv = b.invoice_number || b.invoiceNumber;
+      if (inv && b._offlinePending === true && !map.has(inv)) {
+        map.set(inv, b);
+      }
+    });
+  } else {
+    // Offline / Supabase query failure fallback
+    local.forEach(b => {
+      const inv = b.invoice_number || b.invoiceNumber;
+      if (inv) map.set(inv, b);
+    });
   }
-  local.forEach(b => {
-    const inv = b.invoice_number || b.invoiceNumber;
-    if (inv && (!map.has(inv) || (new Date(b.updated_at || 0) > new Date(map.get(inv).updated_at || 0)))) {
-      map.set(inv, b);
-    }
-  });
 
   // Start cleanly with 0 records when no real bookings exist in Supabase or local cache
   currentBookings = Array.from(map.values()).sort((a, b) => {
@@ -128,6 +188,9 @@ function handleIncomingBooking(newB, showToast) {
   }
   notifyBookingsChanged();
   renderBookingDashboard();
+  if (currentSelectedBookingId === inv) {
+    renderBookingDetailDrawer(idx >= 0 ? currentBookings[idx] : newB);
+  }
   if (showToast) {
     showToast(`🔔 Tempahan Baharu Diterima: ${inv}`);
   }
@@ -139,12 +202,30 @@ function handleUpdatedBooking(updatedB) {
   const idx = currentBookings.findIndex(b => (b.invoice_number || b.invoiceNumber) === inv);
   if (idx >= 0) {
     currentBookings[idx] = { ...currentBookings[idx], ...updatedB };
-    notifyBookingsChanged();
-    renderBookingDashboard();
-    if (currentSelectedBookingId === inv) {
-      renderBookingDetailDrawer(currentBookings[idx]);
-    }
+  } else {
+    currentBookings.unshift(updatedB);
+    currentBookings.sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0));
   }
+  notifyBookingsChanged();
+  renderBookingDashboard();
+  if (currentSelectedBookingId === inv) {
+    const target = idx >= 0 ? currentBookings[idx] : currentBookings.find(b => (b.invoice_number || b.invoiceNumber) === inv);
+    if (target) renderBookingDetailDrawer(target);
+  }
+}
+
+function handleDeletedBooking(deletedB) {
+  const inv = deletedB?.invoice_number || deletedB?.invoiceNumber;
+  const delId = deletedB?.id;
+  if (!inv && !delId) return;
+  currentBookings = currentBookings.filter(b => {
+    const bInv = b.invoice_number || b.invoiceNumber;
+    if (inv && bInv && bInv === inv) return false;
+    if (delId && b.id && b.id === delId) return false;
+    return true;
+  });
+  notifyBookingsChanged();
+  renderBookingDashboard();
 }
 
 /**
@@ -558,6 +639,7 @@ export function renderBookingDetailDrawer(booking) {
   if (!drawer) return;
 
   const inv = booking.invoice_number || booking.invoiceNumber;
+  lastRenderedDrawerSig = getBookingSyncSig(booking);
   const custStatus = deriveCustomerStatus(booking);
   const isPending = custStatus.code === 'menunggu_kelulusan';
   const isApproved = custStatus.code === 'menunggu_agihan' || custStatus.code === 'dijadualkan';
@@ -1067,9 +1149,9 @@ export function renderBookingDetailDrawer(booking) {
 
           <div style="display: flex; flex-direction: column; gap: 8px; font-size: 0.78rem;">
             ${hasClinicalCondition ? `
-              <div style="background: #F8FAFC; border: 1px solid #E2E8F0; border-left: 3px solid var(--amc-red); border-radius: 8px; padding: 8px 10px; margin-bottom: 4px;">
-                <div style="font-size: 0.68rem; font-weight: 800; color: var(--amc-red); text-transform: uppercase; margin-bottom: 4px;">
-                  Maklumat Klinikal Pada Invois
+              <div style="background: #FFF9FA; border: 1px solid #FECDD3; border-radius: 8px; padding: 8px 10px; margin-bottom: 4px;">
+                <div style="font-size: 0.68rem; font-weight: 800; color: var(--amc-red); text-transform: uppercase; margin-bottom: 4px; display: flex; align-items: center; gap: 5px;">
+                  <span>🩺</span> <span>Maklumat Klinikal Pada Invois</span>
                 </div>
                 ${condMobility ? `<div style="font-size: 0.74rem; color: #0F172A;"><b>Mobiliti:</b> ${escapeHtml(condMobility)}</div>` : ''}
                 ${condChronic.length > 0 ? `<div style="font-size: 0.74rem; color: #0F172A;"><b>Penyakit Kronik:</b> ${escapeHtml(condChronic.join(', '))}</div>` : ''}
@@ -1343,34 +1425,28 @@ export function renderBookingDetailDrawer(booking) {
   attachRequestPaymentHandler(document.getElementById('btnDrawerRequestPayment'));
   attachRequestPaymentHandler(document.getElementById('btnDrawerRequestPaymentTab3'));
 
-  // Mark Cash Paid listener
+  // Mark Cash Paid listener (persisted remotely to Supabase + local cache)
   const btnMarkPaidCash = document.getElementById('btnDrawerMarkPaidCash');
   if (btnMarkPaidCash) {
     btnMarkPaidCash.addEventListener('click', async () => {
       const conf = confirm(`Adakah anda pasti ingin menandakan tempahan ${inv} sebagai TELAH BAYAR (Tunai)?`);
       if (!conf) return;
 
-      const updated = {
-        ...booking,
-        payment_status: 'paid',
-        payment_method: 'cash',
-        paid_amount: Number(booking.total_fare || booking.totalFare || 250.00),
-        version: Number(booking.version || 1) + 1,
-        updated_at: new Date().toISOString(),
-        audit_trail: [
-          ...(booking.audit_trail || []),
-          {
-            action: 'PAYMENT_RECEIVED_CASH',
-            actor: activeAdminUser.name,
-            timestamp: new Date().toISOString(),
-            amount: Number(booking.total_fare || booking.totalFare || 250.00),
-            notes: 'Bayaran tunai disahkan diterima oleh HQ.'
-          }
-        ]
-      };
-      saveLocalBookingCache(updated);
-      broadcastSyncEvent('UPDATE_BOOKING', updated);
-      handleUpdatedBooking(updated);
+      const origHtml = btnMarkPaidCash.innerHTML;
+      btnMarkPaidCash.disabled = true;
+      btnMarkPaidCash.innerHTML = '<span>⏳ Mengesahkan bayaran...</span>';
+
+      const res = await markBookingCashPaid({
+        booking,
+        adminUser: activeAdminUser
+      });
+      if (res.success) {
+        handleUpdatedBooking(res.data);
+      } else {
+        alert(res.error || 'Gagal mengesahkan bayaran tunai.');
+        btnMarkPaidCash.disabled = false;
+        btnMarkPaidCash.innerHTML = origHtml;
+      }
     });
   }
 
@@ -1379,15 +1455,21 @@ export function renderBookingDetailDrawer(booking) {
     btnAcceptCancel.addEventListener('click', async () => {
       const conf = confirm(`Adakah anda pasti ingin membatalkan tempahan ${inv} mengikut permohonan pelanggan?`);
       if (!conf) return;
-      const res = await rejectBookingRequest({
+
+      const origHtml = btnAcceptCancel.innerHTML;
+      btnAcceptCancel.disabled = true;
+      btnAcceptCancel.innerHTML = '<span>⏳ Membatalkan...</span>';
+
+      const res = await approveCancellationRequest({
         booking,
-        reason: `Dibatalkan atas permohonan pelanggan: ${booking.cancellation_request_reason || ''}`,
         adminUser: activeAdminUser
       });
       if (res.success) {
-        res.data.booking_status = 'cancelled';
-        res.data.status = 'Dibatalkan';
         handleUpdatedBooking(res.data);
+      } else {
+        alert(res.error || 'Gagal meluluskan pembatalan tempahan.');
+        btnAcceptCancel.disabled = false;
+        btnAcceptCancel.innerHTML = origHtml;
       }
     });
   }
@@ -1397,24 +1479,22 @@ export function renderBookingDetailDrawer(booking) {
     btnAcceptResched.addEventListener('click', async () => {
       const conf = confirm(`Luluskan anjakan masa ke ${formatTimestamp(booking.reschedule_request_time)}?`);
       if (!conf) return;
-      const updated = {
-        ...booking,
-        scheduled_time: booking.reschedule_request_time,
-        reschedule_requested: false,
-        version: Number(booking.version || 1) + 1,
-        audit_trail: [
-          ...(booking.audit_trail || []),
-          {
-            action: 'RESCHEDULE_APPROVED',
-            actor: activeAdminUser.name,
-            timestamp: new Date().toISOString(),
-            newScheduledTime: booking.reschedule_request_time
-          }
-        ]
-      };
-      saveLocalBookingCache(updated);
-      broadcastSyncEvent('UPDATE_BOOKING', updated);
-      handleUpdatedBooking(updated);
+
+      const origHtml = btnAcceptResched.innerHTML;
+      btnAcceptResched.disabled = true;
+      btnAcceptResched.innerHTML = '<span>⏳ Meluluskan anjakan...</span>';
+
+      const res = await approveRescheduleRequest({
+        booking,
+        adminUser: activeAdminUser
+      });
+      if (res.success) {
+        handleUpdatedBooking(res.data);
+      } else {
+        alert(res.error || 'Gagal meluluskan anjakan masa.');
+        btnAcceptResched.disabled = false;
+        btnAcceptResched.innerHTML = origHtml;
+      }
     });
   }
 }

@@ -60,9 +60,13 @@ import {
   approveBookingRequest,
   requestBookingPayment,
   assignBookingResources,
+  markBookingCashPaid,
+  approveRescheduleRequest,
+  approveCancellationRequest,
   deriveCustomerStatus,
   calculateAdminDashboardKpis,
-  customerRequestReschedule
+  customerRequestReschedule,
+  customerCancelOrRequestBooking
 } from '../src/services/bookingManagementService.js';
 
 import {
@@ -70,6 +74,9 @@ import {
   updateBookingStatusInSupabase,
   fetchActiveMissionForDriver,
   fetchPatientBookingsFromSupabase,
+  saveLocalBookingCache,
+  reconcileLocalBookingCache,
+  createLiveSyncHeartbeat,
   signUpUser,
   signInUser,
   resolveUserRole,
@@ -395,6 +402,164 @@ async function runSuite() {
     const inPatient = patientFetched.find(b => b.invoice_number === 'AMC-SYNC-9004');
     assert.ok(inPatient, 'Patient Portal did not receive clinical mobility booking');
     assert.strictEqual(inPatient.route_snapshot.patientCondition.specificDisease, 'Perlu oksigen 3L/min');
+  });
+
+  await test('9. Rapid Sequential Updates: Approve -> Payment Req -> Assign -> Cash Paid -> Reschedule Approved sync without dedup drops', async () => {
+    const resCreate = await createPatientBooking({
+      invoiceNumber: 'AMC-SYNC-9005',
+      hubId: 'kok_lanas',
+      originName: 'Bachok',
+      destinationName: 'HUSM',
+      pickupCoords: [6.0662, 102.3982],
+      distanceKm: 18.0,
+      packageId: 'pkg_bukan_kecemasan',
+      patientName: 'Encik Yusof',
+      patientPhone: '013-9112233',
+      patientEmail: 'yusof@alfarhain.my'
+    });
+    assert.strictEqual(resCreate.success, true);
+
+    const step1 = await approveBookingRequest({ booking: resCreate.data });
+    const step2 = await requestBookingPayment({ booking: step1.data });
+    const step3 = await assignBookingResources({
+      booking: step2.data,
+      vehicle: { plateNumber: 'DFG 7606' },
+      driver: { name: 'Abe Din Estimos', phone: '013-914 7606' },
+      allBookings: adminBookings
+    });
+    const step4 = await markBookingCashPaid({ booking: step3.data });
+    const reqResched = await customerRequestReschedule({
+      booking: step4.data,
+      newScheduledTime: new Date(Date.now() + 3 * 3600 * 1000).toISOString(),
+      customerEmail: 'yusof@alfarhain.my'
+    });
+    const step5 = await approveRescheduleRequest({ booking: reqResched.data });
+
+    assert.strictEqual(step5.success, true);
+    const inPatient = patientBookings.find(b => b.invoice_number === 'AMC-SYNC-9005');
+    assert.ok(inPatient, 'Patient Portal did not receive final synced state');
+    assert.strictEqual(inPatient.booking_status, 'approved');
+    assert.strictEqual(inPatient.payment_status, 'paid');
+    assert.strictEqual(inPatient.payment_method, 'cash');
+    assert.strictEqual(inPatient.plate_number, 'DFG 7606');
+    assert.strictEqual(inPatient.reschedule_requested, false);
+    assert.strictEqual(inPatient.is_scheduled, true);
+  });
+
+  await test('10. Version-Safe Cache & Authoritative Reconciliation: Blocks stale overwrites, removes ghosts, preserves _offlinePending', async () => {
+    saveLocalBookingCache({
+      invoice_number: 'AMC-CACHE-1',
+      status: 'Selesai',
+      version: 4,
+      updated_at: '2026-12-06T10:10:00.000Z'
+    }, { force: true });
+
+    // Attempt stale write with lower version and older timestamp
+    saveLocalBookingCache({
+      invoice_number: 'AMC-CACHE-1',
+      status: 'Menuju Lokasi',
+      version: 2,
+      updated_at: '2026-12-06T10:01:00.000Z'
+    });
+
+    // Offline pending booking must survive reconcileLocalBookingCache
+    saveLocalBookingCache({
+      invoice_number: 'AMC-OFFLINE-1',
+      status: 'Menunggu kelulusan',
+      _offlinePending: true,
+      created_at: '2026-12-06T10:05:00.000Z'
+    }, { force: true });
+
+    const before = JSON.parse(localStorage.getItem('amc_all_bookings'));
+    const cache1 = before.find(b => b.invoice_number === 'AMC-CACHE-1');
+    assert.strictEqual(cache1.status, 'Selesai');
+    assert.strictEqual(cache1.version, 4);
+
+    // Ghost record not in remote rows should be removed during reconciliation, while _offlinePending stays
+    reconcileLocalBookingCache([
+      {
+        invoice_number: 'AMC-REMOTE-1',
+        status: 'Diluluskan / Menunggu agihan',
+        version: 2,
+        created_at: '2026-12-06T10:08:00.000Z'
+      }
+    ]);
+
+    const after = JSON.parse(localStorage.getItem('amc_all_bookings'));
+    assert.ok(after.some(b => b.invoice_number === 'AMC-REMOTE-1'), 'Remote row missing after reconcile');
+    assert.ok(after.some(b => b.invoice_number === 'AMC-OFFLINE-1'), 'Offline pending row lost during reconcile');
+    assert.ok(!after.some(b => b.invoice_number === 'AMC-CACHE-1'), 'Deleted/ghost record survived reconcile');
+  });
+
+  await test('11. Cancellation Request -> Admin Approve Cancellation Syncs Across Portals', async () => {
+    const resCreate = await createPatientBooking({
+      invoiceNumber: 'AMC-SYNC-9006',
+      hubId: 'raub',
+      originName: 'Raub',
+      destinationName: 'Hospital Raub',
+      pickupCoords: [3.7915, 101.8590],
+      distanceKm: 10.0,
+      packageId: 'pkg_bukan_kecemasan',
+      patientName: 'Encik Lim',
+      patientPhone: '012-3344556',
+      patientEmail: 'lim@alfarhain.my'
+    });
+    const approved = await approveBookingRequest({ booking: resCreate.data });
+    const reqCancel = await customerCancelOrRequestBooking({
+      booking: approved.data,
+      reason: 'Pesakit dimasukkan ke hospital lain',
+      customerEmail: 'lim@alfarhain.my'
+    });
+    assert.strictEqual(reqCancel.success, true);
+    assert.strictEqual(reqCancel.data.cancellation_requested, true);
+
+    const adminApprovedCancel = await approveCancellationRequest({ booking: reqCancel.data });
+    assert.strictEqual(adminApprovedCancel.success, true);
+
+    const inPatient = patientBookings.find(b => b.invoice_number === 'AMC-SYNC-9006');
+    assert.strictEqual(inPatient.booking_status, 'cancelled');
+    assert.strictEqual(inPatient.cancellation_requested, false);
+    assert.strictEqual(deriveCustomerStatus(inPatient).code, 'dibatalkan');
+  });
+
+  await test('12. Same-Page Multi-Subscriber & LiveSyncHeartbeat Mutex Concurrency Guard', async () => {
+    let sub1Hits = 0;
+    let sub2Hits = 0;
+    const u1 = subscribeToUnifiedSync({
+      onUpdateBooking: (b) => { if (b.invoice_number === 'AMC-MULTI-1') sub1Hits++; }
+    });
+    const u2 = subscribeToUnifiedSync({
+      onUpdateBooking: (b) => { if (b.invoice_number === 'AMC-MULTI-1') sub2Hits++; }
+    });
+
+    await updateBookingStatusInSupabase('AMC-MULTI-1', 'Di Lokasi Pengambilan');
+    assert.strictEqual(sub1Hits, 1, 'First subscriber did not receive event');
+    assert.strictEqual(sub2Hits, 1, 'Second same-page subscriber did not receive event');
+
+    u1();
+    u2();
+
+    // Heartbeat mutex: concurrent trigger calls while an async refresh is inFlight must skip overlapping run
+    let runs = 0;
+    let resolvePending;
+    const hb = createLiveSyncHeartbeat({
+      intervalMs: 0,
+      minGapMs: 0,
+      onRefresh: () => new Promise((resolve) => {
+        runs++;
+        resolvePending = resolve;
+      })
+    });
+
+    const p1 = hb.trigger('test1');
+    const p2 = hb.trigger('test2'); // blocked by inFlight mutex
+    assert.strictEqual(await p2, false);
+    resolvePending();
+    assert.strictEqual(await p1, true);
+    assert.strictEqual(runs, 1);
+
+    hb.stop();
+    assert.strictEqual(await hb.trigger('after-stop', { force: true }), false);
   });
 
   unsubAdmin();

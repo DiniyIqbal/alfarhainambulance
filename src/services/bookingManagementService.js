@@ -524,7 +524,7 @@ export async function createPatientBooking(bookingInput, allBookings = []) {
     updated_at: new Date().toISOString()
   };
 
-  // Save to local cache & broadcast
+  // Save to local cache & broadcast immediately for responsiveness
   saveLocalBookingCache(newBooking);
   broadcastSyncEvent('INSERT_BOOKING', newBooking);
 
@@ -562,16 +562,77 @@ export async function createPatientBooking(bookingInput, allBookings = []) {
         .from('ambulance_bookings')
         .insert([toBookingRow(newBooking)]);
 
-      if (!error) {
-        return { success: true, data: newBooking };
+      if (!error || error.code === '23505') {
+        const cleanSynced = { ...newBooking, _offlinePending: false };
+        delete cleanSynced._offlinePending;
+        saveLocalBookingCache(cleanSynced, { force: true });
+        return { success: true, data: cleanSynced };
       }
-      console.error('Supabase booking insert failed (kept locally):', error.message);
+      console.error('Supabase booking insert failed (marked pending offline sync):', error.message);
+      saveLocalBookingCache({ ...newBooking, _offlinePending: true }, { force: true });
+      return { success: true, offline: true, remoteError: error.message, data: newBooking };
     } catch (e) {
       console.warn('Supabase booking creation notice (persisted locally):', e.message);
+      saveLocalBookingCache({ ...newBooking, _offlinePending: true }, { force: true });
+      return { success: true, offline: true, remoteError: e.message, data: newBooking };
     }
   }
 
   return { success: true, offline: true, data: newBooking };
+}
+
+/**
+ * Persists a partial booking update to Supabase with automatic fallback
+ * if audit_trail append-only guard or optional columns fail, and updates local cache.
+ */
+async function syncBookingUpdateToSupabase(invoiceNumber, updateFields, fallbackFields = null) {
+  const supabase = getSupabaseClient();
+  if (!supabase || !invoiceNumber) {
+    return { synced: false, offline: !supabase, remoteRow: null };
+  }
+
+  try {
+    const { data, error } = await supabase
+      .from('ambulance_bookings')
+      .update(updateFields)
+      .eq('invoice_number', invoiceNumber)
+      .select();
+
+    if (!error) {
+      const remoteRow = Array.isArray(data) && data[0] ? data[0] : null;
+      if (remoteRow) saveLocalBookingCache(remoteRow, { force: true });
+      return { synced: true, remoteRow };
+    }
+
+    console.warn(`[BookingSync] Supabase update failed for ${invoiceNumber}:`, error.message);
+
+    // Retry without audit_trail / optional columns when guard trigger (42501) or schema mismatch occurs
+    let retryPayload = fallbackFields ? { ...fallbackFields } : { ...updateFields };
+    if (!fallbackFields && 'audit_trail' in retryPayload) {
+      delete retryPayload.audit_trail;
+    }
+
+    if (Object.keys(retryPayload).length > 0) {
+      const { data: retryData, error: retryErr } = await supabase
+        .from('ambulance_bookings')
+        .update(retryPayload)
+        .eq('invoice_number', invoiceNumber)
+        .select();
+
+      if (!retryErr) {
+        const remoteRow = Array.isArray(retryData) && retryData[0] ? retryData[0] : null;
+        if (remoteRow) saveLocalBookingCache(remoteRow, { force: true });
+        return { synced: true, retried: true, remoteRow };
+      }
+      console.warn(`[BookingSync] Fallback update also failed for ${invoiceNumber}:`, retryErr.message);
+      return { synced: false, error: retryErr.message, remoteRow: null };
+    }
+
+    return { synced: false, error: error.message, remoteRow: null };
+  } catch (err) {
+    console.warn(`[BookingSync] Exception syncing update for ${invoiceNumber}:`, err.message);
+    return { synced: false, error: err.message, remoteRow: null };
+  }
 }
 
 /**
@@ -628,28 +689,30 @@ export async function approveBookingRequest({
     notificationType: 'BOOKING_APPROVED'
   });
 
-  const supabase = getSupabaseClient();
-  if (supabase) {
-    try {
-      await supabase
-        .from('ambulance_bookings')
-        .update({
-          booking_status: updatedBooking.booking_status,
-          assignment_status: updatedBooking.assignment_status,
-          status: updatedBooking.status,
-          approved_by: updatedBooking.approved_by,
-          approved_at: updatedBooking.approved_at,
-          version: updatedBooking.version,
-          audit_trail: updatedBooking.audit_trail,
-          updated_at: updatedBooking.updated_at
-        })
-        .eq('invoice_number', updatedBooking.invoice_number);
-    } catch (e) {
-      console.warn('Notice syncing approval to Supabase:', e.message);
+  const syncRes = await syncBookingUpdateToSupabase(
+    updatedBooking.invoice_number,
+    {
+      booking_status: updatedBooking.booking_status,
+      assignment_status: updatedBooking.assignment_status,
+      status: updatedBooking.status,
+      approved_by: updatedBooking.approved_by,
+      approved_at: updatedBooking.approved_at,
+      version: updatedBooking.version,
+      audit_trail: updatedBooking.audit_trail,
+      updated_at: updatedBooking.updated_at
+    },
+    {
+      booking_status: updatedBooking.booking_status,
+      assignment_status: updatedBooking.assignment_status,
+      status: updatedBooking.status,
+      approved_by: updatedBooking.approved_by,
+      approved_at: updatedBooking.approved_at,
+      version: updatedBooking.version,
+      updated_at: updatedBooking.updated_at
     }
-  }
+  );
 
-  return { success: true, data: updatedBooking };
+  return { success: true, data: updatedBooking, remoteSynced: syncRes.synced };
 }
 
 /**
@@ -720,23 +783,23 @@ export async function requestBookingPayment({
     notificationType: 'PAYMENT_REQUESTED'
   });
 
-  const supabase = getSupabaseClient();
-  if (supabase) {
-    try {
-      await supabase
-        .from('ambulance_bookings')
-        .update({
-          version: updatedBooking.version,
-          audit_trail: updatedBooking.audit_trail,
-          updated_at: updatedBooking.updated_at
-        })
-        .eq('invoice_number', inv);
-    } catch (e) {
-      console.warn('Notice syncing payment request to Supabase:', e.message);
+  const syncRes = await syncBookingUpdateToSupabase(
+    inv,
+    {
+      payment_requested: true,
+      payment_requested_at: nowIso,
+      version: updatedBooking.version,
+      audit_trail: updatedBooking.audit_trail,
+      updated_at: updatedBooking.updated_at
+    },
+    {
+      version: updatedBooking.version,
+      audit_trail: updatedBooking.audit_trail,
+      updated_at: updatedBooking.updated_at
     }
-  }
+  );
 
-  return { success: true, data: updatedBooking };
+  return { success: true, data: updatedBooking, remoteSynced: syncRes.synced };
 }
 
 /**
@@ -797,28 +860,30 @@ export async function rejectBookingRequest({
     notificationType: 'BOOKING_REJECTED'
   });
 
-  const supabase = getSupabaseClient();
-  if (supabase) {
-    try {
-      await supabase
-        .from('ambulance_bookings')
-        .update({
-          booking_status: updatedBooking.booking_status,
-          status: updatedBooking.status,
-          rejection_reason: updatedBooking.rejection_reason,
-          rejected_by: updatedBooking.rejected_by,
-          rejected_at: updatedBooking.rejected_at,
-          version: updatedBooking.version,
-          audit_trail: updatedBooking.audit_trail,
-          updated_at: updatedBooking.updated_at
-        })
-        .eq('invoice_number', updatedBooking.invoice_number);
-    } catch (e) {
-      console.warn('Notice syncing rejection to Supabase:', e.message);
+  const syncRes = await syncBookingUpdateToSupabase(
+    updatedBooking.invoice_number,
+    {
+      booking_status: updatedBooking.booking_status,
+      status: updatedBooking.status,
+      rejection_reason: updatedBooking.rejection_reason,
+      rejected_by: updatedBooking.rejected_by,
+      rejected_at: updatedBooking.rejected_at,
+      version: updatedBooking.version,
+      audit_trail: updatedBooking.audit_trail,
+      updated_at: updatedBooking.updated_at
+    },
+    {
+      booking_status: updatedBooking.booking_status,
+      status: updatedBooking.status,
+      rejection_reason: updatedBooking.rejection_reason,
+      rejected_by: updatedBooking.rejected_by,
+      rejected_at: updatedBooking.rejected_at,
+      version: updatedBooking.version,
+      updated_at: updatedBooking.updated_at
     }
-  }
+  );
 
-  return { success: true, data: updatedBooking };
+  return { success: true, data: updatedBooking, remoteSynced: syncRes.synced };
 }
 
 /**
@@ -923,35 +988,30 @@ export async function assignBookingResources({
     notificationType: 'RESOURCES_ASSIGNED'
   });
 
-  const supabase = getSupabaseClient();
-  if (supabase) {
-    try {
-      await supabase
-        .from('ambulance_bookings')
-        .update({
-          assignment_status: updatedBooking.assignment_status,
-          assigned_provider_id: updatedBooking.assigned_provider_id,
-          assigned_provider_name: updatedBooking.assigned_provider_name,
-          assigned_vehicle_id: updatedBooking.assigned_vehicle_id,
-          plate_number: updatedBooking.plate_number,
-          assigned_driver_id: updatedBooking.assigned_driver_id,
-          driver_name: updatedBooking.driver_name,
-          contact_phone: updatedBooking.contact_phone,
-          assigned_crew: updatedBooking.assigned_crew,
-          status: updatedBooking.status,
-          assigned_by: updatedBooking.assigned_by,
-          assigned_at: updatedBooking.assigned_at,
-          version: updatedBooking.version,
-          audit_trail: updatedBooking.audit_trail,
-          updated_at: updatedBooking.updated_at
-        })
-        .eq('invoice_number', updatedBooking.invoice_number);
-    } catch (e) {
-      console.warn('Notice syncing assignment to Supabase:', e.message);
-    }
-  }
+  const assignFields = {
+    booking_status: updatedBooking.booking_status,
+    assignment_status: updatedBooking.assignment_status,
+    assigned_provider_id: updatedBooking.assigned_provider_id,
+    assigned_provider_name: updatedBooking.assigned_provider_name,
+    assigned_vehicle_id: updatedBooking.assigned_vehicle_id,
+    plate_number: updatedBooking.plate_number,
+    assigned_driver_id: updatedBooking.assigned_driver_id,
+    driver_name: updatedBooking.driver_name,
+    contact_phone: updatedBooking.contact_phone,
+    assigned_crew: updatedBooking.assigned_crew,
+    status: updatedBooking.status,
+    assigned_by: updatedBooking.assigned_by,
+    assigned_at: updatedBooking.assigned_at,
+    version: updatedBooking.version,
+    audit_trail: updatedBooking.audit_trail,
+    updated_at: updatedBooking.updated_at
+  };
+  const assignFallback = { ...assignFields };
+  delete assignFallback.audit_trail;
 
-  return { success: true, data: updatedBooking };
+  const syncRes = await syncBookingUpdateToSupabase(updatedBooking.invoice_number, assignFields, assignFallback);
+
+  return { success: true, data: updatedBooking, remoteSynced: syncRes.synced };
 }
 
 /**
@@ -1047,26 +1107,26 @@ export async function updateTripProgress({
     });
   }
 
-  const supabase = getSupabaseClient();
-  if (supabase) {
-    try {
-      await supabase
-        .from('ambulance_bookings')
-        .update({
-          trip_status: updatedBooking.trip_status,
-          status: updatedBooking.status,
-          completed_at: updatedBooking.completed_at,
-          version: updatedBooking.version,
-          audit_trail: updatedBooking.audit_trail,
-          updated_at: updatedBooking.updated_at
-        })
-        .eq('invoice_number', updatedBooking.invoice_number);
-    } catch (e) {
-      console.warn('Notice syncing trip progress to Supabase:', e.message);
+  const syncRes = await syncBookingUpdateToSupabase(
+    updatedBooking.invoice_number,
+    {
+      trip_status: updatedBooking.trip_status,
+      status: updatedBooking.status,
+      completed_at: updatedBooking.completed_at,
+      version: updatedBooking.version,
+      audit_trail: updatedBooking.audit_trail,
+      updated_at: updatedBooking.updated_at
+    },
+    {
+      trip_status: updatedBooking.trip_status,
+      status: updatedBooking.status,
+      completed_at: updatedBooking.completed_at,
+      version: updatedBooking.version,
+      updated_at: updatedBooking.updated_at
     }
-  }
+  );
 
-  return { success: true, data: updatedBooking };
+  return { success: true, data: updatedBooking, remoteSynced: syncRes.synced };
 }
 
 /**
@@ -1120,24 +1180,26 @@ export async function customerCancelOrRequestBooking({
       notificationType: 'BOOKING_CANCELLED'
     });
 
-    const supabase = getSupabaseClient();
-    if (supabase) {
-      try {
-        await supabase
-          .from('ambulance_bookings')
-          .update({
-            booking_status: updated.booking_status,
-            status: updated.status,
-            cancellation_reason: updated.cancellation_reason,
-            version: updated.version,
-            audit_trail: updated.audit_trail,
-            updated_at: updated.updated_at
-          })
-          .eq('invoice_number', updated.invoice_number);
-      } catch (e) {}
-    }
+    const syncRes = await syncBookingUpdateToSupabase(
+      updated.invoice_number,
+      {
+        booking_status: updated.booking_status,
+        status: updated.status,
+        cancellation_reason: updated.cancellation_reason,
+        version: updated.version,
+        audit_trail: updated.audit_trail,
+        updated_at: updated.updated_at
+      },
+      {
+        booking_status: updated.booking_status,
+        status: updated.status,
+        cancellation_reason: updated.cancellation_reason,
+        version: updated.version,
+        updated_at: updated.updated_at
+      }
+    );
 
-    return { success: true, directCancelled: true, data: updated };
+    return { success: true, directCancelled: true, data: updated, remoteSynced: syncRes.synced };
   } else {
     // Approved booking: request review from admin desk
     const updated = {
@@ -1171,28 +1233,31 @@ export async function customerCancelOrRequestBooking({
       notificationType: 'CANCELLATION_REQUESTED'
     });
 
-    const supabase = getSupabaseClient();
-    if (supabase) {
-      try {
-        await supabase
-          .from('ambulance_bookings')
-          .update({
-            cancellation_requested: true,
-            cancellation_request_reason: updated.cancellation_request_reason,
-            cancellation_request_at: updated.cancellation_request_at,
-            version: updated.version,
-            audit_trail: updated.audit_trail,
-            updated_at: updated.updated_at
-          })
-          .eq('invoice_number', updated.invoice_number);
-      } catch (e) {}
-    }
+    const syncRes = await syncBookingUpdateToSupabase(
+      updated.invoice_number,
+      {
+        cancellation_requested: true,
+        cancellation_request_reason: updated.cancellation_request_reason,
+        cancellation_request_at: updated.cancellation_request_at,
+        version: updated.version,
+        audit_trail: updated.audit_trail,
+        updated_at: updated.updated_at
+      },
+      {
+        cancellation_requested: true,
+        cancellation_request_reason: updated.cancellation_request_reason,
+        cancellation_request_at: updated.cancellation_request_at,
+        version: updated.version,
+        updated_at: updated.updated_at
+      }
+    );
 
     return {
       success: true,
       directCancelled: false,
       message: 'Permohonan pembatalan anda telah dihantar ke HQ untuk semakan pengesahan.',
-      data: updated
+      data: updated,
+      remoteSynced: syncRes.synced
     };
   }
 }
@@ -1244,28 +1309,248 @@ export async function customerRequestReschedule({
     notificationType: 'RESCHEDULE_REQUESTED'
   });
 
-  const supabase = getSupabaseClient();
-  if (supabase) {
-    try {
-      await supabase
-        .from('ambulance_bookings')
-        .update({
-          reschedule_requested: true,
-          reschedule_request_time: updated.reschedule_request_time,
-          reschedule_request_at: updated.reschedule_request_at,
-          version: updated.version,
-          audit_trail: updated.audit_trail,
-          updated_at: updated.updated_at
-        })
-        .eq('invoice_number', updated.invoice_number);
-    } catch (e) {}
-  }
+  const syncRes = await syncBookingUpdateToSupabase(
+    updated.invoice_number,
+    {
+      reschedule_requested: true,
+      reschedule_request_time: updated.reschedule_request_time,
+      reschedule_request_at: updated.reschedule_request_at,
+      version: updated.version,
+      audit_trail: updated.audit_trail,
+      updated_at: updated.updated_at
+    },
+    {
+      reschedule_requested: true,
+      reschedule_request_time: updated.reschedule_request_time,
+      reschedule_request_at: updated.reschedule_request_at,
+      version: updated.version,
+      updated_at: updated.updated_at
+    }
+  );
 
   return {
     success: true,
     message: 'Permohonan anjakan masa telah dihantar ke pegawai operasi HQ.',
-    data: updated
+    data: updated,
+    remoteSynced: syncRes.synced
   };
+}
+
+/**
+ * Admin: Mark Cash Booking Paid and Persist Remotely
+ * Note: Does NOT send paid_amount or paid_at to Supabase because v_staff_locked
+ * trigger protects those settlement columns from client-side writes.
+ */
+export async function markBookingCashPaid({
+  booking,
+  adminUser = { name: 'Pegawai Operasi HQ', email: 'pengurus@alfarhain.my' }
+}) {
+  if (!booking) return { success: false, error: 'Tempahan tidak ditemui.' };
+  if ((booking.payment_status || booking.paymentStatus || '').toLowerCase() === 'paid') {
+    return { success: false, error: 'Tempahan ini telah pun ditandakan dibayar.' };
+  }
+
+  const nowIso = new Date().toISOString();
+  const inv = booking.invoice_number || booking.invoiceNumber;
+  const amount = Number(booking.total_fare || booking.totalFare || 250.00);
+  const currentVersion = Number(booking.version || 1);
+
+  const updated = {
+    ...booking,
+    payment_status: 'paid',
+    payment_method: 'cash',
+    paid_amount: amount,
+    version: currentVersion + 1,
+    updated_at: nowIso,
+    audit_trail: [
+      ...(booking.audit_trail || []),
+      {
+        action: 'PAYMENT_RECEIVED_CASH',
+        actor: adminUser.name || 'Pegawai Operasi HQ',
+        actorEmail: adminUser.email || '',
+        timestamp: nowIso,
+        amount,
+        notes: 'Bayaran tunai disahkan diterima oleh HQ.'
+      }
+    ]
+  };
+
+  saveLocalBookingCache(updated);
+  broadcastSyncEvent('UPDATE_BOOKING', updated);
+
+  createInAppNotification({
+    bookingId: updated.id,
+    bookingRef: inv,
+    recipientEmail: updated.patient_email,
+    recipientRole: 'customer',
+    title: 'Bayaran Tunai Disahkan',
+    message: `Bayaran tunai RM${amount.toFixed(2)} bagi tempahan ${inv} telah disahkan oleh HQ.`,
+    notificationType: 'PAYMENT_RECEIVED_CASH'
+  });
+
+  const syncRes = await syncBookingUpdateToSupabase(
+    inv,
+    {
+      payment_status: 'paid',
+      payment_method: 'cash',
+      version: updated.version,
+      audit_trail: updated.audit_trail,
+      updated_at: updated.updated_at
+    },
+    {
+      payment_status: 'paid',
+      payment_method: 'cash',
+      version: updated.version,
+      updated_at: updated.updated_at
+    }
+  );
+
+  return { success: true, data: updated, remoteSynced: syncRes.synced };
+}
+
+/**
+ * Admin: Approve Customer Reschedule Request and Persist Remotely
+ */
+export async function approveRescheduleRequest({
+  booking,
+  adminUser = { name: 'Pegawai Operasi HQ', email: 'pengurus@alfarhain.my' }
+}) {
+  if (!booking) return { success: false, error: 'Tempahan tidak ditemui.' };
+
+  const newScheduledTime = booking.reschedule_request_time || booking.scheduled_time;
+  if (!newScheduledTime) {
+    return { success: false, error: 'Tiada masa anjakan baharu untuk diluluskan.' };
+  }
+
+  const nowIso = new Date().toISOString();
+  const inv = booking.invoice_number || booking.invoiceNumber;
+  const currentVersion = Number(booking.version || 1);
+
+  const updated = {
+    ...booking,
+    is_scheduled: true,
+    scheduled_time: newScheduledTime,
+    scheduledTime: newScheduledTime,
+    reschedule_requested: false,
+    version: currentVersion + 1,
+    updated_at: nowIso,
+    audit_trail: [
+      ...(booking.audit_trail || []),
+      {
+        action: 'RESCHEDULE_APPROVED',
+        actor: adminUser.name || 'Pegawai Operasi HQ',
+        actorEmail: adminUser.email || '',
+        timestamp: nowIso,
+        newScheduledTime
+      }
+    ]
+  };
+
+  saveLocalBookingCache(updated);
+  broadcastSyncEvent('UPDATE_BOOKING', updated);
+
+  createInAppNotification({
+    bookingId: updated.id,
+    bookingRef: inv,
+    recipientEmail: updated.patient_email,
+    recipientRole: 'customer',
+    title: 'Anjakan Masa Diluluskan',
+    message: `Permohonan anjakan masa bagi tempahan ${inv} ke ${new Date(newScheduledTime).toLocaleString('ms-MY')} telah diluluskan.`,
+    notificationType: 'RESCHEDULE_APPROVED'
+  });
+
+  const syncRes = await syncBookingUpdateToSupabase(
+    inv,
+    {
+      scheduled_time: updated.scheduled_time,
+      is_scheduled: true,
+      reschedule_requested: false,
+      version: updated.version,
+      audit_trail: updated.audit_trail,
+      updated_at: updated.updated_at
+    },
+    {
+      scheduled_time: updated.scheduled_time,
+      is_scheduled: true,
+      reschedule_requested: false,
+      version: updated.version,
+      updated_at: updated.updated_at
+    }
+  );
+
+  return { success: true, data: updated, remoteSynced: syncRes.synced };
+}
+
+/**
+ * Admin: Approve Customer Cancellation Request and Persist Remotely
+ */
+export async function approveCancellationRequest({
+  booking,
+  adminUser = { name: 'Pegawai Operasi HQ', email: 'pengurus@alfarhain.my' }
+}) {
+  if (!booking) return { success: false, error: 'Tempahan tidak ditemui.' };
+
+  const nowIso = new Date().toISOString();
+  const inv = booking.invoice_number || booking.invoiceNumber;
+  const currentVersion = Number(booking.version || 1);
+  const cancelReason = `Dibatalkan atas permohonan pelanggan: ${booking.cancellation_request_reason || ''}`.trim();
+
+  const updated = {
+    ...booking,
+    booking_status: 'cancelled',
+    trip_status: 'not_started',
+    status: 'Dibatalkan',
+    cancellation_requested: false,
+    cancellation_reason: cancelReason,
+    version: currentVersion + 1,
+    updated_at: nowIso,
+    audit_trail: [
+      ...(booking.audit_trail || []),
+      {
+        action: 'CANCELLATION_APPROVED',
+        actor: adminUser.name || 'Pegawai Operasi HQ',
+        actorEmail: adminUser.email || '',
+        timestamp: nowIso,
+        reason: cancelReason
+      }
+    ]
+  };
+
+  saveLocalBookingCache(updated);
+  broadcastSyncEvent('UPDATE_BOOKING', updated);
+
+  createInAppNotification({
+    bookingId: updated.id,
+    bookingRef: inv,
+    recipientEmail: updated.patient_email,
+    recipientRole: 'customer',
+    title: 'Permohonan Pembatalan Diluluskan',
+    message: `Tempahan ${inv} telah dibatalkan mengikut permohonan anda.`,
+    notificationType: 'BOOKING_CANCELLED'
+  });
+
+  const syncRes = await syncBookingUpdateToSupabase(
+    inv,
+    {
+      booking_status: 'cancelled',
+      status: 'Dibatalkan',
+      cancellation_requested: false,
+      cancellation_reason: cancelReason,
+      version: updated.version,
+      audit_trail: updated.audit_trail,
+      updated_at: updated.updated_at
+    },
+    {
+      booking_status: 'cancelled',
+      status: 'Dibatalkan',
+      cancellation_requested: false,
+      cancellation_reason: cancelReason,
+      version: updated.version,
+      updated_at: updated.updated_at
+    }
+  );
+
+  return { success: true, data: updated, remoteSynced: syncRes.synced };
 }
 
 /**

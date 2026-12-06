@@ -249,21 +249,105 @@ export async function getAuthHeaders() {
   }
 }
 
-export function saveLocalBookingCache(bookingRecord) {
-  if (typeof localStorage === 'undefined') return;
+export function saveLocalBookingCache(bookingRecord, { force = false } = {}) {
+  if (!bookingRecord || typeof localStorage === 'undefined') return;
   try {
     const raw = localStorage.getItem('amc_all_bookings');
     const list = raw ? JSON.parse(raw) : [];
     const inv = bookingRecord.invoice_number || bookingRecord.invoiceNumber;
-    const idx = list.findIndex(b => (b.invoice_number || b.invoiceNumber) === inv);
+    const recId = bookingRecord.id;
+    const idx = list.findIndex(b => {
+      const bInv = b.invoice_number || b.invoiceNumber;
+      if (inv && bInv) return bInv === inv;
+      if (recId && b.id) return b.id === recId;
+      return false;
+    });
     if (idx >= 0) {
-      list[idx] = { ...list[idx], ...bookingRecord };
+      if (!force) {
+        const existing = list[idx] || {};
+        const existingVer = Number(existing.version || 0);
+        const incomingVer = Number(bookingRecord.version || 0);
+        const existingTs = existing.updated_at ? new Date(existing.updated_at).getTime() : 0;
+        const incomingTs = bookingRecord.updated_at ? new Date(bookingRecord.updated_at).getTime() : 0;
+        if (existingVer > incomingVer && existingTs > incomingTs) {
+          return;
+        }
+      }
+      const merged = { ...list[idx], ...bookingRecord };
+      if (bookingRecord._offlinePending === true) {
+        merged._offlinePending = true;
+      } else if (force || bookingRecord._offlinePending === false) {
+        delete merged._offlinePending;
+      }
+      list[idx] = merged;
     } else {
-      list.unshift(bookingRecord);
+      const toStore = { ...bookingRecord };
+      if (bookingRecord._offlinePending !== true && (force || bookingRecord._offlinePending === false)) {
+        delete toStore._offlinePending;
+      }
+      list.unshift(toStore);
     }
-    localStorage.setItem('amc_all_bookings', JSON.stringify(list.slice(0, 50)));
+    localStorage.setItem('amc_all_bookings', JSON.stringify(list.slice(0, 100)));
   } catch (e) {
     console.warn('Failed to update local booking cache:', e);
+  }
+}
+
+export function removeLocalBookingFromCache(recordOrKey) {
+  if (!recordOrKey || typeof localStorage === 'undefined') return;
+  try {
+    const inv = typeof recordOrKey === 'string'
+      ? recordOrKey
+      : (recordOrKey.invoice_number || recordOrKey.invoiceNumber);
+    const id = typeof recordOrKey === 'object' ? recordOrKey.id : null;
+    if (!inv && !id) return;
+    const raw = localStorage.getItem('amc_all_bookings');
+    const list = raw ? JSON.parse(raw) : [];
+    const filtered = list.filter(b => {
+      const bInv = b.invoice_number || b.invoiceNumber;
+      if (inv && bInv && bInv === inv) return false;
+      if (id && b.id && b.id === id) return false;
+      return true;
+    });
+    localStorage.setItem('amc_all_bookings', JSON.stringify(filtered));
+  } catch (e) {
+    console.warn('Failed to remove local booking cache entry:', e);
+  }
+}
+
+export function reconcileLocalBookingCache(remoteRows) {
+  if (typeof localStorage === 'undefined' || !Array.isArray(remoteRows)) return;
+  try {
+    const raw = localStorage.getItem('amc_all_bookings');
+    const existingList = raw ? JSON.parse(raw) : [];
+    const byKey = new Map();
+
+    remoteRows.forEach(row => {
+      const key = row.invoice_number || row.invoiceNumber || row.id;
+      if (!key) return;
+      const cleanRow = { ...row };
+      delete cleanRow._offlinePending;
+      byKey.set(key, cleanRow);
+    });
+
+    // Preserve only unsynced offline bookings that do not yet exist remotely
+    if (Array.isArray(existingList)) {
+      existingList.forEach(item => {
+        if (item && item._offlinePending === true) {
+          const key = item.invoice_number || item.invoiceNumber || item.id;
+          if (key && !byKey.has(key)) {
+            byKey.set(key, item);
+          }
+        }
+      });
+    }
+
+    const combined = Array.from(byKey.values())
+      .sort((a, b) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime())
+      .slice(0, 100);
+    localStorage.setItem('amc_all_bookings', JSON.stringify(combined));
+  } catch (e) {
+    console.warn('Failed to reconcile local booking cache:', e);
   }
 }
 
@@ -389,9 +473,9 @@ export async function fetchBookingsFromSupabase(limit = 20) {
       return raw ? JSON.parse(raw).slice(0, limit) : null;
     }
 
-    // Cache remote records locally
+    // Reconcile remote records authoritatively into local cache
     if (Array.isArray(data)) {
-      data.forEach(saveLocalBookingCache);
+      reconcileLocalBookingCache(data);
     }
 
     return data;
@@ -436,7 +520,7 @@ export async function fetchPatientBookingsFromSupabase(user) {
       } catch (e) {}
     }
 
-    results.forEach(saveLocalBookingCache);
+    results.forEach((row) => saveLocalBookingCache(row, { force: true }));
     return results;
   }
 
@@ -525,6 +609,7 @@ export async function updateBookingStatusInSupabase(invoiceNumber, newStatus, ex
   try {
     const fieldsToUpdate = {
       status: newStatus,
+      version: nextVersion,
       updated_at: updatePayload.updated_at
     };
     if (mappedTripStatus) fieldsToUpdate.trip_status = mappedTripStatus;
@@ -537,7 +622,12 @@ export async function updateBookingStatusInSupabase(invoiceNumber, newStatus, ex
       .eq('invoice_number', invoiceNumber)
       .select();
 
-    if (error && (error.message.includes('payment_status') || error.message.includes('trip_status') || error.message.includes('completed_at'))) {
+    if (error && (
+      error.message.includes('payment_status') ||
+      error.message.includes('trip_status') ||
+      error.message.includes('completed_at') ||
+      error.message.includes('version')
+    )) {
       const retry = await supabase
         .from('ambulance_bookings')
         .update({ status: newStatus, updated_at: updatePayload.updated_at })
@@ -548,7 +638,9 @@ export async function updateBookingStatusInSupabase(invoiceNumber, newStatus, ex
     }
 
     if (error) return { success: false, error: error.message };
-    return { success: true, data: (Array.isArray(data) && data[0]) ? data[0] : updatePayload };
+    const finalRow = (Array.isArray(data) && data[0]) ? data[0] : updatePayload;
+    saveLocalBookingCache(finalRow, { force: true });
+    return { success: true, data: finalRow };
   } catch (err) {
     return { success: false, error: err.message };
   }
@@ -619,26 +711,173 @@ export async function fetchActiveMissionForDriver(plateNumber = 'VPQ 7606') {
   return null;
 }
 
+// Shared Multiplexed Realtime Hub (prevents channel collisions across same-page subscribers)
+const realtimeHub = {
+  channel: null,
+  client: null,
+  listeners: new Set(),
+  status: 'IDLE',
+  reconnectTimer: null,
+  reconnectAttempts: 0,
+  onlineBound: false
+};
+
+function notifyHubStatus(payload) {
+  realtimeHub.listeners.forEach((listener) => {
+    if (typeof listener.onStatusChange === 'function') {
+      try {
+        listener.onStatusChange(payload);
+      } catch (e) {}
+    }
+  });
+}
+
+function teardownRealtimeHubChannel() {
+  if (realtimeHub.reconnectTimer) {
+    clearTimeout(realtimeHub.reconnectTimer);
+    realtimeHub.reconnectTimer = null;
+  }
+  const ch = realtimeHub.channel;
+  const cl = realtimeHub.client;
+  realtimeHub.channel = null;
+  realtimeHub.client = null;
+  realtimeHub.status = 'IDLE';
+  if (ch) {
+    try {
+      if (cl && typeof cl.removeChannel === 'function') {
+        cl.removeChannel(ch);
+      } else if (typeof ch.unsubscribe === 'function') {
+        ch.unsubscribe();
+      }
+    } catch (e) {}
+  }
+}
+
+function ensureRealtimeHubChannel() {
+  if (realtimeHub.listeners.size === 0) return null;
+  const supabase = getSupabaseClient();
+  if (!supabase) return null;
+
+  if (realtimeHub.channel && realtimeHub.client === supabase) {
+    return realtimeHub.channel;
+  }
+
+  if (realtimeHub.channel && realtimeHub.client !== supabase) {
+    teardownRealtimeHubChannel();
+  }
+
+  if (!realtimeHub.onlineBound && typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    realtimeHub.onlineBound = true;
+    window.addEventListener('online', () => {
+      if (realtimeHub.listeners.size > 0 && realtimeHub.status !== 'SUBSCRIBED') {
+        realtimeHub.reconnectAttempts = 0;
+        teardownRealtimeHubChannel();
+        ensureRealtimeHubChannel();
+      }
+    });
+  }
+
+  try {
+    realtimeHub.client = supabase;
+    realtimeHub.status = 'CONNECTING';
+    const channel = supabase
+      .channel('ambulance-bookings-hub')
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'ambulance_bookings' },
+        (payload) => {
+          const row = payload?.new;
+          if (!row) return;
+          saveLocalBookingCache(row, { force: true });
+          realtimeHub.listeners.forEach((l) => {
+            try { l.onNewBooking?.(row); } catch (e) {}
+          });
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'ambulance_bookings' },
+        (payload) => {
+          const row = payload?.new;
+          if (!row) return;
+          saveLocalBookingCache(row, { force: true });
+          realtimeHub.listeners.forEach((l) => {
+            try { l.onUpdateBooking?.(row); } catch (e) {}
+          });
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: 'DELETE', schema: 'public', table: 'ambulance_bookings' },
+        (payload) => {
+          const oldRow = payload?.old;
+          if (!oldRow) return;
+          removeLocalBookingFromCache(oldRow);
+          realtimeHub.listeners.forEach((l) => {
+            try { l.onDeleteBooking?.(oldRow); } catch (e) {}
+          });
+        }
+      )
+      .subscribe((status) => {
+        if (realtimeHub.channel !== channel) return;
+        if (status === 'SUBSCRIBED') {
+          realtimeHub.status = 'SUBSCRIBED';
+          realtimeHub.reconnectAttempts = 0;
+          if (realtimeHub.reconnectTimer) {
+            clearTimeout(realtimeHub.reconnectTimer);
+            realtimeHub.reconnectTimer = null;
+          }
+          notifyHubStatus({ connected: true, mode: 'supabase_realtime', status });
+        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+          realtimeHub.status = status;
+          notifyHubStatus({ connected: false, mode: 'reconnecting', status });
+          if (realtimeHub.listeners.size > 0 && !realtimeHub.reconnectTimer) {
+            const delay = Math.min(30000, 2000 * (2 ** realtimeHub.reconnectAttempts));
+            realtimeHub.reconnectAttempts += 1;
+            realtimeHub.reconnectTimer = setTimeout(() => {
+              realtimeHub.reconnectTimer = null;
+              teardownRealtimeHubChannel();
+              ensureRealtimeHubChannel();
+            }, delay);
+          }
+        }
+      });
+
+    realtimeHub.channel = channel;
+    return channel;
+  } catch (err) {
+    console.warn('Failed to subscribe to realtime Supabase hub:', err);
+    return null;
+  }
+}
+
 // Unified Realtime + Broadcast Channel Subscription
-export function subscribeToUnifiedSync({ onNewBooking, onUpdateBooking, onStatusChange }) {
+export function subscribeToUnifiedSync({ onNewBooking, onUpdateBooking, onDeleteBooking, onStatusChange } = {}) {
   const processedEvents = new Map();
 
   function handleEvent(eventType, data) {
     if (!data) return;
-    const inv = data.invoice_number || data.invoiceNumber || 'unknown';
+    const inv = data.invoice_number || data.invoiceNumber || data.id || 'unknown';
     const st = data.status || '';
     const tSt = data.trip_status || data.tripStatus || '';
     const bSt = data.booking_status || data.bookingStatus || '';
     const aSt = data.assignment_status || data.assignmentStatus || '';
     const pSt = data.payment_status || data.paymentStatus || '';
+    const plate = data.plate_number || data.plateNumber || '';
+    const drv = data.driver_name || data.driverName || '';
+    const payReq = Boolean(data.payment_requested);
+    const cancelReq = Boolean(data.cancellation_requested);
+    const reschedReq = Boolean(data.reschedule_requested);
+    const schedTime = data.scheduled_time || data.scheduledTime || '';
     const ver = data.version || '';
-    const key = `${eventType}_${inv}_${st}_${tSt}_${bSt}_${aSt}_${pSt}_${ver}`;
+    const upd = data.updated_at || '';
+    const key = `${eventType}_${inv}_${st}_${tSt}_${bSt}_${aSt}_${pSt}_${plate}_${drv}_${payReq}_${cancelReq}_${reschedReq}_${schedTime}_${ver}_${upd}`;
     const now = Date.now();
     if (processedEvents.has(key) && (now - processedEvents.get(key) < 1200)) {
       return; // deduplicate identical state within 1.2s
     }
     processedEvents.set(key, now);
-    if (processedEvents.size > 50) {
+    if (processedEvents.size > 80) {
       for (const [k, t] of processedEvents) {
         if (now - t > 10000) processedEvents.delete(k);
       }
@@ -648,19 +887,27 @@ export function subscribeToUnifiedSync({ onNewBooking, onUpdateBooking, onStatus
       onNewBooking(data);
     } else if (eventType === 'UPDATE' && onUpdateBooking) {
       onUpdateBooking(data);
+    } else if (eventType === 'DELETE' && onDeleteBooking) {
+      onDeleteBooking(data);
     }
   }
 
-  // 1. Supabase Realtime
-  let supabaseChannel = null;
+  // 1. Supabase Realtime via Shared Multiplexed Hub
+  let supabaseSub = null;
   const supabase = getSupabaseClient();
   if (supabase) {
     try {
-      supabaseChannel = subscribeToRealtimeBookings(
+      supabaseSub = subscribeToRealtimeBookings(
         (newRow) => handleEvent('INSERT', newRow),
-        (updatedRow) => handleEvent('UPDATE', updatedRow)
+        (updatedRow) => handleEvent('UPDATE', updatedRow),
+        {
+          onDeleteBooking: (oldRow) => handleEvent('DELETE', oldRow),
+          onStatusChange
+        }
       );
-      if (onStatusChange) onStatusChange({ connected: true, mode: 'supabase_realtime' });
+      if (realtimeHub.status === 'SUBSCRIBED' && onStatusChange) {
+        onStatusChange({ connected: true, mode: 'supabase_realtime', status: 'SUBSCRIBED' });
+      }
     } catch (e) {
       console.warn('Realtime subscription notice:', e);
       if (onStatusChange) onStatusChange({ connected: true, mode: 'broadcast_channel' });
@@ -679,6 +926,8 @@ export function subscribeToUnifiedSync({ onNewBooking, onUpdateBooking, onStatus
           handleEvent('INSERT', msg.data.data);
         } else if (msg.data?.type === 'UPDATE_BOOKING') {
           handleEvent('UPDATE', msg.data.data);
+        } else if (msg.data?.type === 'DELETE_BOOKING') {
+          handleEvent('DELETE', msg.data.data);
         }
       };
     } catch (e) {}
@@ -693,6 +942,8 @@ export function subscribeToUnifiedSync({ onNewBooking, onUpdateBooking, onStatus
           handleEvent('INSERT', payload.data);
         } else if (payload?.type === 'UPDATE_BOOKING') {
           handleEvent('UPDATE', payload.data);
+        } else if (payload?.type === 'DELETE_BOOKING') {
+          handleEvent('DELETE', payload.data);
         }
       } catch (err) {}
     }
@@ -708,6 +959,8 @@ export function subscribeToUnifiedSync({ onNewBooking, onUpdateBooking, onStatus
       handleEvent('INSERT', payload.data);
     } else if (payload?.type === 'UPDATE_BOOKING') {
       handleEvent('UPDATE', payload.data);
+    } else if (payload?.type === 'DELETE_BOOKING') {
+      handleEvent('DELETE', payload.data);
     }
   };
   if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
@@ -715,8 +968,8 @@ export function subscribeToUnifiedSync({ onNewBooking, onUpdateBooking, onStatus
   }
 
   return () => {
-    if (supabaseChannel && typeof supabaseChannel.unsubscribe === 'function') {
-      supabaseChannel.unsubscribe();
+    if (supabaseSub && typeof supabaseSub.unsubscribe === 'function') {
+      supabaseSub.unsubscribe();
     }
     if (bc && typeof bc.close === 'function') {
       bc.close();
@@ -728,35 +981,104 @@ export function subscribeToUnifiedSync({ onNewBooking, onUpdateBooking, onStatus
   };
 }
 
-// Realtime subscription for live bookings
-export function subscribeToRealtimeBookings(onNewBooking, onUpdateBooking) {
+// Realtime subscription for live bookings (multiplexed over a single shared hub)
+export function subscribeToRealtimeBookings(onNewBooking, onUpdateBooking, options = {}) {
   const supabase = getSupabaseClient();
   if (!supabase) return null;
 
-  try {
-    const channel = supabase
-      .channel('ambulance-realtime')
-      .on(
-        'postgres_changes',
-        { event: 'INSERT', schema: 'public', table: 'ambulance_bookings' },
-        (payload) => {
-          if (onNewBooking) onNewBooking(payload.new);
-        }
-      )
-      .on(
-        'postgres_changes',
-        { event: 'UPDATE', schema: 'public', table: 'ambulance_bookings' },
-        (payload) => {
-          if (onUpdateBooking) onUpdateBooking(payload.new);
-        }
-      )
-      .subscribe();
+  const listener = {
+    onNewBooking,
+    onUpdateBooking,
+    onDeleteBooking: options?.onDeleteBooking || null,
+    onStatusChange: options?.onStatusChange || null
+  };
 
-    return channel;
-  } catch (err) {
-    console.warn('Failed to subscribe to realtime Supabase changes:', err);
-    return null;
+  realtimeHub.listeners.add(listener);
+  ensureRealtimeHubChannel();
+
+  return {
+    unsubscribe() {
+      realtimeHub.listeners.delete(listener);
+      if (realtimeHub.listeners.size === 0) {
+        teardownRealtimeHubChannel();
+      }
+    }
+  };
+}
+
+/**
+ * Shared Live-Sync Heartbeat:
+ * Reconciles missed Realtime events when a tab resumes visibility, regains focus,
+ * reconnects online, or stays open (low-overhead polling while visible only).
+ */
+export function createLiveSyncHeartbeat({ onRefresh, intervalMs = 15000, minGapMs = 2500 } = {}) {
+  let inFlight = false;
+  let lastRunAt = 0;
+  let stopped = false;
+  let intervalId = null;
+
+  async function trigger(reason = 'manual', { force = false } = {}) {
+    if (stopped || typeof onRefresh !== 'function') return false;
+    if (inFlight) return false;
+    if (!force && typeof navigator !== 'undefined' && navigator.onLine === false) return false;
+
+    const now = Date.now();
+    if (!force && (now - lastRunAt < minGapMs)) return false;
+
+    inFlight = true;
+    lastRunAt = now;
+    try {
+      await onRefresh(reason);
+      return true;
+    } catch (e) {
+      console.warn(`[LiveSyncHeartbeat:${reason}] refresh error:`, e?.message || e);
+      return false;
+    } finally {
+      inFlight = false;
+    }
   }
+
+  const onVisibility = () => {
+    if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+      trigger('visibility');
+    }
+  };
+  const onFocus = () => trigger('focus');
+  const onOnline = () => trigger('online', { force: true });
+
+  if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+    document.addEventListener('visibilitychange', onVisibility);
+  }
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener('focus', onFocus);
+    window.addEventListener('online', onOnline);
+  }
+
+  if (intervalMs > 0 && typeof setInterval === 'function') {
+    intervalId = setInterval(() => {
+      if (typeof document === 'undefined' || document.visibilityState !== 'hidden') {
+        trigger('interval');
+      }
+    }, intervalMs);
+  }
+
+  return {
+    trigger,
+    stop() {
+      stopped = true;
+      if (intervalId) {
+        clearInterval(intervalId);
+        intervalId = null;
+      }
+      if (typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
+        document.removeEventListener('visibilitychange', onVisibility);
+      }
+      if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
+        window.removeEventListener('focus', onFocus);
+        window.removeEventListener('online', onOnline);
+      }
+    }
+  };
 }
 
 /* =========================================================================
