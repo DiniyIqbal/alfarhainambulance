@@ -14,6 +14,7 @@ import {
   markBookingCashPaid,
   approveRescheduleRequest,
   approveCancellationRequest,
+  deleteBookingRecord,
   calculateAdminDashboardKpis,
   filterBookingsList,
   checkResourceConflicts,
@@ -55,6 +56,7 @@ let currentSelectedBookingId = null;
 let lastRenderedDrawerSig = null;
 let currentDrawerTab = 'tindakan'; // 'tindakan' | 'laluan' | 'invois' | 'audit'
 let adminSyncHeartbeat = null;
+let portalShowToast = null;
 let currentFilters = {
   tab: 'all',
   search: '',
@@ -111,6 +113,7 @@ export async function reloadAdminBookings(adminUser = null) {
 }
 
 export async function initBookingManagementModule(portalState, showToast, playSuccessChime) {
+  portalShowToast = showToast || null;
   if (portalState?.currentUser) {
     activeAdminUser = portalState.currentUser;
   }
@@ -249,6 +252,9 @@ function handleDeletedBooking(deletedB) {
     if (delId && b.id && b.id === delId) return false;
     return true;
   });
+  if (currentSelectedBookingId && inv && currentSelectedBookingId === inv) {
+    closeBookingDetailDrawer();
+  }
   notifyBookingsChanged();
   renderBookingDashboard();
 }
@@ -1036,6 +1042,22 @@ export function renderBookingDetailDrawer(booking) {
 
         </div>
 
+        <!-- Permanent Delete Booking Card -->
+        <div class="drawer-section-card" style="background: #FFFBFB; border: 1px solid #FECACA;">
+          <div class="drawer-card-header" style="margin-bottom: 8px;">
+            <h4 class="drawer-card-title" style="color: #991B1B;">
+              <span>🗑️</span> <span>Padam Rekod Tempahan</span>
+            </h4>
+            <span style="font-size: 0.68rem; font-weight: 700; color: #B91C1C;">Tindakan Kekal</span>
+          </div>
+          <p style="font-size: 0.74rem; color: #7F1D1D; line-height: 1.45; margin: 0 0 10px;">
+            Membuang tempahan <b>${escapeHtml(inv)}</b> secara kekal daripada senarai HQ, aplikasi pesakit dan pemandu. Gunakan hanya untuk tempahan ujian atau rekod berganda.
+          </p>
+          <button type="button" id="btnDrawerDeleteBooking" style="width: 100%; background: #FFFFFF; color: #B91C1C; border: 1.5px solid #FCA5A5; border-radius: 8px; padding: 9px 12px; font-weight: 800; font-size: 0.8rem; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px;">
+            <span>🗑️</span> <span>Padam Tempahan Ini</span>
+          </button>
+        </div>
+
       </div>
 
       <!-- ================= TAB 2: LALUAN & PESAKIT ================= -->
@@ -1542,6 +1564,35 @@ export function renderBookingDetailDrawer(booking) {
         alert(res.error || 'Gagal meluluskan anjakan masa.');
         btnAcceptResched.disabled = false;
         btnAcceptResched.innerHTML = origHtml;
+      }
+    });
+  }
+
+  // Delete Booking listener (persisted remotely via /api/booking/manage + cross-portal sync)
+  const btnDeleteBooking = document.getElementById('btnDrawerDeleteBooking');
+  if (btnDeleteBooking) {
+    btnDeleteBooking.addEventListener('click', async () => {
+      const conf = confirm(
+        `Adakah anda pasti ingin memadam tempahan ${inv} (${booking.patient_name || 'Pesakit'}) secara kekal?\n\nTindakan ini akan membuang rekod daripada Portal Admin, Pesakit & Pemandu dan tidak boleh diundur.`
+      );
+      if (!conf) return;
+
+      const origHtml = btnDeleteBooking.innerHTML;
+      btnDeleteBooking.disabled = true;
+      btnDeleteBooking.innerHTML = '<span>⏳ Memadam tempahan...</span>';
+
+      const res = await deleteBookingRecord({
+        booking,
+        adminUser: activeAdminUser
+      });
+      if (res.success) {
+        handleDeletedBooking(booking);
+        closeBookingDetailDrawer();
+        if (portalShowToast) portalShowToast(`🗑️ Tempahan ${inv} berjaya dipadamkan.`);
+      } else {
+        alert(res.error || 'Gagal memadam tempahan.');
+        btnDeleteBooking.disabled = false;
+        btnDeleteBooking.innerHTML = origHtml;
       }
     });
   }

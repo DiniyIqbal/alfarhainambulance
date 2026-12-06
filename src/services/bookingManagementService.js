@@ -7,7 +7,9 @@
 
 import {
   getSupabaseClient,
+  getAuthHeaders,
   saveLocalBookingCache,
+  removeLocalBookingFromCache,
   broadcastSyncEvent,
   ensureGuestBookingToken,
   toBookingRow
@@ -1684,6 +1686,106 @@ export async function approveCancellationRequest({
   );
 
   return { success: true, data: updated, remoteSynced: syncRes.synced };
+}
+
+/**
+ * Admin: Permanently Delete a Booking Record
+ * Deletes from Supabase via authenticated /api/booking/manage (service_role) when backend
+ * is active, removes from local cache, and broadcasts DELETE_BOOKING across portals.
+ */
+export async function deleteBookingRecord({ booking, adminUser = null } = {}) {
+  if (!booking) return { success: false, error: 'Tempahan tidak ditemui.' };
+
+  const inv = String(booking.invoice_number || booking.invoiceNumber || '').trim();
+  const bookingId = booking.id || null;
+  if (!inv && !bookingId) {
+    return { success: false, error: 'Rujukan tempahan tidak sah untuk dipadamkan.' };
+  }
+
+  let remoteSynced = false;
+  const supabase = getSupabaseClient();
+
+  if (supabase) {
+    let apiUnavailable = false;
+    try {
+      const headers = {
+        'Content-Type': 'application/json',
+        ...(await getAuthHeaders())
+      };
+      const resp = await fetch('/api/booking/manage', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          action: 'DELETE_BOOKING',
+          payload: {
+            invoiceNumber: inv || undefined,
+            id: bookingId || undefined,
+            adminEmail: adminUser?.email || undefined,
+            booking: {
+              id: bookingId,
+              invoice_number: inv,
+              hub_id: booking.hub_id || booking.hubId || null
+            }
+          }
+        })
+      });
+
+      const json = await resp.json().catch(() => null);
+      if (resp.ok && json?.success) {
+        remoteSynced = !json.offline;
+      } else if (resp.status === 401 || resp.status === 403) {
+        return {
+          success: false,
+          error: json?.error || 'Anda tidak mempunyai kebenaran untuk memadam tempahan ini.'
+        };
+      } else if (resp.status === 404 || resp.status >= 500) {
+        apiUnavailable = true;
+      } else {
+        return {
+          success: false,
+          error: json?.error || 'Gagal memadam tempahan daripada pelayan.'
+        };
+      }
+    } catch (_) {
+      apiUnavailable = true;
+    }
+
+    if (!remoteSynced && apiUnavailable) {
+      try {
+        let delQuery = supabase.from('ambulance_bookings').delete();
+        delQuery = bookingId ? delQuery.eq('id', bookingId) : delQuery.eq('invoice_number', inv);
+        const { data: delRows, error: delErr } = await delQuery.select('id');
+        if (!delErr && Array.isArray(delRows) && delRows.length > 0) {
+          remoteSynced = true;
+        } else if (!booking._offlinePending) {
+          return {
+            success: false,
+            error: delErr?.message || 'Gagal memadam tempahan daripada pelayan. Sila semak sambungan & log masuk pentadbir.'
+          };
+        }
+      } catch (err) {
+        if (!booking._offlinePending) {
+          return {
+            success: false,
+            error: err?.message || 'Gagal menghubungi pelayan untuk memadam tempahan.'
+          };
+        }
+      }
+    }
+  }
+
+  removeLocalBookingFromCache(booking);
+  broadcastSyncEvent('DELETE_BOOKING', {
+    id: bookingId,
+    invoice_number: inv || undefined,
+    invoiceNumber: inv || undefined
+  });
+
+  return {
+    success: true,
+    remoteSynced,
+    data: { id: bookingId, invoice_number: inv || null }
+  };
 }
 
 /**

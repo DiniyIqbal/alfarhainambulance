@@ -66,6 +66,7 @@ import {
   markBookingCashPaid,
   approveRescheduleRequest,
   approveCancellationRequest,
+  deleteBookingRecord,
   deriveCustomerStatus,
   calculateAdminDashboardKpis,
   customerRequestReschedule,
@@ -647,6 +648,39 @@ async function runSuite() {
     // No Supabase client in Node unit test -> graceful no-op returning 0 synced
     const res = await flushOfflinePendingBookings();
     assert.strictEqual(res.syncedCount, 0);
+  });
+
+  await test('16. Admin Delete Booking: Removes booking from cache & broadcasts DELETE_BOOKING across portals', async () => {
+    const resCreate = await createPatientBooking({
+      invoiceNumber: 'AMC-DEL-9007',
+      hubId: 'kok_lanas',
+      originName: 'Ketereh',
+      destinationName: 'HRPZ II',
+      pickupCoords: [5.9598, 102.2489],
+      distanceKm: 20.0,
+      packageId: 'pkg_bukan_kecemasan',
+      patientName: 'Encik Zulkifli',
+      patientPhone: '013-8889900',
+      patientEmail: 'zulkifli@alfarhain.my'
+    });
+    assert.strictEqual(resCreate.success, true);
+
+    let deletedSeen = null;
+    const unsubDel = subscribeToUnifiedSync({
+      onDeleteBooking: (b) => { deletedSeen = b; }
+    });
+
+    const delRes = await deleteBookingRecord({
+      booking: resCreate.data,
+      adminUser: { name: 'Pegawai Operasi HQ', email: 'pengurus@alfarhain.my' }
+    });
+    assert.strictEqual(delRes.success, true);
+    assert.ok(deletedSeen, 'onDeleteBooking subscriber did not receive DELETE_BOOKING event');
+    assert.strictEqual(deletedSeen.invoice_number, 'AMC-DEL-9007');
+
+    const cached = JSON.parse(localStorage.getItem('amc_all_bookings') || '[]');
+    assert.strictEqual(cached.some(b => b.invoice_number === 'AMC-DEL-9007'), false, 'Deleted booking still present in local cache');
+    unsubDel();
   });
 
   unsubAdmin();

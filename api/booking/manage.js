@@ -16,7 +16,7 @@ import {
   filterBookingsList,
   getInAppNotifications
 } from '../../src/services/bookingManagementService.js';
-import { applyCors, requireAuth, canAccessBranch, STAFF_ROLES } from '../_lib/security.js';
+import { applyCors, requireAuth, canAccessBranch, STAFF_ROLES, getSupabaseAdmin } from '../_lib/security.js';
 
 // Which roles may call each action. Identity always comes from the JWT,
 // never from payload.adminUser / payload.actor / payload.customerEmail.
@@ -26,6 +26,7 @@ const ACTION_ROLES = {
   REJECT_BOOKING: STAFF_ROLES,
   ASSIGN_RESOURCES: STAFF_ROLES,
   UPDATE_TRIP_PROGRESS: [...STAFF_ROLES, 'driver'],
+  DELETE_BOOKING: STAFF_ROLES,
   CUSTOMER_CANCEL: null,
   CUSTOMER_RESCHEDULE: null,
   GET_KPIS: STAFF_ROLES,
@@ -163,6 +164,79 @@ export default async function handler(req, res) {
       case 'GET_NOTIFICATIONS': {
         const notifs = getInAppNotifications({ email: user.email || '', role: isStaff ? 'admin' : 'customer' });
         return res.status(200).json({ success: true, notifications: notifs });
+      }
+
+      case 'DELETE_BOOKING': {
+        const invoiceNumber = String(
+          payload.invoiceNumber || payload.booking?.invoice_number || payload.booking?.invoiceNumber || ''
+        ).trim();
+        const bookingId = payload.id || payload.booking?.id || null;
+
+        if (!invoiceNumber && !bookingId) {
+          return res.status(400).json({
+            success: false,
+            error: 'Rujukan atau ID tempahan diperlukan untuk pemadaman.'
+          });
+        }
+
+        const admin = getSupabaseAdmin();
+        if (!admin) {
+          return res.status(200).json({
+            success: true,
+            offline: true,
+            deleted: { id: bookingId, invoice_number: invoiceNumber || null }
+          });
+        }
+
+        let query = admin
+          .from('ambulance_bookings')
+          .select('id, invoice_number, hub_id')
+          .limit(1);
+
+        query = invoiceNumber ? query.eq('invoice_number', invoiceNumber) : query.eq('id', bookingId);
+        const { data: existing, error: fetchErr } = await query.maybeSingle();
+
+        if (fetchErr) {
+          return res.status(500).json({
+            success: false,
+            error: `Gagal menyemak rekod tempahan: ${fetchErr.message}`
+          });
+        }
+
+        if (existing && !canAccessBranch(actor, existing.hub_id)) {
+          return res.status(403).json({
+            success: false,
+            error: 'Tempahan ini bukan di bawah cawangan anda.',
+            code: 'CROSS_BRANCH_FORBIDDEN'
+          });
+        }
+
+        const targetId = existing?.id || bookingId;
+        const targetInv = existing?.invoice_number || invoiceNumber;
+
+        // Best-effort cleanup of related in-app notifications before removing parent booking
+        if (targetInv) {
+          await admin.from('booking_notifications').delete().eq('booking_ref', targetInv);
+        } else if (targetId) {
+          await admin.from('booking_notifications').delete().eq('booking_id', targetId);
+        }
+
+        const delQuery = admin.from('ambulance_bookings').delete();
+        const { error: delErr } = targetId
+          ? await delQuery.eq('id', targetId)
+          : await delQuery.eq('invoice_number', targetInv);
+
+        if (delErr) {
+          return res.status(500).json({
+            success: false,
+            error: `Gagal memadam tempahan daripada pangkalan data: ${delErr.message}`
+          });
+        }
+
+        return res.status(200).json({
+          success: true,
+          deleted: { id: targetId || null, invoice_number: targetInv || null }
+        });
       }
 
       default:
