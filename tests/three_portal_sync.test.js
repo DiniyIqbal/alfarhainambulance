@@ -57,6 +57,9 @@ globalThis.BroadcastChannel = class MockBroadcastChannel {
 
 import {
   createPatientBooking,
+  insertBookingRowWithFallback,
+  flushOfflinePendingBookings,
+  generateIdempotencyKey,
   approveBookingRequest,
   requestBookingPayment,
   assignBookingResources,
@@ -560,6 +563,90 @@ async function runSuite() {
 
     hb.stop();
     assert.strictEqual(await hb.trigger('after-stop', { force: true }), false);
+  });
+
+  await test('13. Scoped ASAP Idempotency: Deduplicates rapid double-tap while allowing fresh booking after terminal state', async () => {
+    const baseInput = {
+      hubId: 'kok_lanas',
+      originName: 'Kok Lanas',
+      destinationName: 'HRPZ II',
+      pickupCoords: [5.9176, 102.2446],
+      distanceKm: 26.0,
+      packageId: 'pkg_kecemasan_standard',
+      patientName: 'Puan Aminah',
+      patientPhone: '013-9110000',
+      patientEmail: 'aminah@alfarhain.my'
+    };
+
+    const key = generateIdempotencyKey({
+      email: baseInput.patientEmail,
+      hubId: baseInput.hubId,
+      pickupCoords: baseInput.pickupCoords
+    });
+    assert.ok(key.includes('_asap_'), 'ASAP idempotency key should be bucketed rather than permanent static asap');
+
+    const first = await createPatientBooking({ ...baseInput, invoiceNumber: 'AMC-IDEMP-1' }, []);
+    assert.strictEqual(first.success, true);
+
+    // Same bucket while active -> deduplicated
+    const dup = await createPatientBooking({ ...baseInput, invoiceNumber: 'AMC-IDEMP-2' }, [first.data]);
+    assert.strictEqual(dup.isDuplicate, true);
+    assert.strictEqual(dup.data.invoice_number, 'AMC-IDEMP-1');
+
+    // Previous booking cancelled/terminal -> fresh booking allowed immediately
+    const cancelledPrev = { ...first.data, booking_status: 'cancelled', status: 'Dibatalkan' };
+    const freshAfterCancel = await createPatientBooking({ ...baseInput, invoiceNumber: 'AMC-IDEMP-3' }, [cancelledPrev]);
+    assert.strictEqual(freshAfterCancel.success, true);
+    assert.notStrictEqual(freshAfterCancel.isDuplicate, true);
+    assert.strictEqual(freshAfterCancel.data.invoice_number, 'AMC-IDEMP-3');
+  });
+
+  await test('14. Resilient Schema-Mismatch & Idempotency Insert Fallback: Strips missing columns & regenerates key', async () => {
+    const sentPayloads = [];
+    const mockSupabase = {
+      from: () => ({
+        insert: async (rows) => {
+          const row = { ...rows[0] };
+          sentPayloads.push(row);
+          if ('pickup_category' in row) {
+            return { error: { code: 'PGRST204', message: "Could not find the 'pickup_category' column of 'ambulance_bookings' in the schema cache" } };
+          }
+          if (sentPayloads.length === 2) {
+            return { error: { code: '23505', message: 'duplicate key value violates unique constraint "idx_ambulance_bookings_idempotency"', details: 'Key (idempotency_key)=(...) already exists.' } };
+          }
+          return { error: null };
+        }
+      })
+    };
+
+    const res = await insertBookingRowWithFallback(mockSupabase, {
+      invoice_number: 'AMC-FALLBACK-1',
+      hub_id: 'kok_lanas',
+      origin_name: 'Kota Bharu',
+      destination_name: 'HRPZ II',
+      pickup_category: 'Rumah / Kediaman',
+      idempotency_key: 'idemp_fixed_key'
+    });
+
+    assert.strictEqual(res.ok, true);
+    assert.strictEqual(sentPayloads.length, 3);
+    assert.strictEqual('pickup_category' in sentPayloads[2], false, 'Missing column should be stripped');
+    assert.notStrictEqual(sentPayloads[2].idempotency_key, 'idemp_fixed_key', 'Colliding idempotency_key should be regenerated');
+
+    const failingSupabase = {
+      from: () => ({
+        insert: async () => ({ error: { code: '42501', message: 'new row violates row-level security policy' } })
+      })
+    };
+    const failRes = await insertBookingRowWithFallback(failingSupabase, { invoice_number: 'AMC-FAIL-1' });
+    assert.strictEqual(failRes.ok, false);
+    assert.strictEqual(failRes.error.code, '42501');
+  });
+
+  await test('15. Offline Flush Helper Preserves Clean Queue Semantics', async () => {
+    // No Supabase client in Node unit test -> graceful no-op returning 0 synced
+    const res = await flushOfflinePendingBookings();
+    assert.strictEqual(res.syncedCount, 0);
   });
 
   unsubAdmin();

@@ -94,10 +94,59 @@ export function getSupabaseClient() {
         autoRefreshToken: true
       }
     });
+
+    if (clientInstance.auth && typeof clientInstance.auth.onAuthStateChange === 'function') {
+      clientInstance.auth.onAuthStateChange((event, session) => {
+        try {
+          const token = session?.access_token || '';
+          if (clientInstance?.realtime && typeof clientInstance.realtime.setAuth === 'function') {
+            clientInstance.realtime.setAuth(token);
+          }
+          if (['SIGNED_IN', 'TOKEN_REFRESHED', 'INITIAL_SESSION', 'SIGNED_OUT'].includes(event)) {
+            queueMicrotask(() => {
+              if (typeof realtimeHub !== 'undefined' && realtimeHub.listeners.size > 0) {
+                realtimeHub.reconnectAttempts = 0;
+                teardownRealtimeHubChannel();
+                ensureRealtimeHubChannel();
+              }
+            });
+          }
+          if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent !== 'undefined') {
+            window.dispatchEvent(new CustomEvent('amc-auth-state-changed', {
+              detail: { event, user: session?.user || null }
+            }));
+          }
+        } catch (e) {
+          console.warn('Auth state listener notice:', e?.message || e);
+        }
+      });
+    }
+
     return clientInstance;
   } catch (err) {
     console.error('Failed to initialize Supabase client:', err);
     return null;
+  }
+}
+
+export async function refreshRealtimeAuth() {
+  const supabase = getSupabaseClient();
+  if (!supabase) return false;
+  try {
+    const { data } = await supabase.auth.getSession();
+    const token = data?.session?.access_token || '';
+    if (supabase.realtime && typeof supabase.realtime.setAuth === 'function') {
+      supabase.realtime.setAuth(token);
+    }
+    if (realtimeHub.listeners.size > 0) {
+      realtimeHub.reconnectAttempts = 0;
+      teardownRealtimeHubChannel();
+      ensureRealtimeHubChannel();
+    }
+    return Boolean(token);
+  } catch (e) {
+    console.warn('Notice refreshing realtime auth:', e?.message || e);
+    return false;
   }
 }
 
@@ -461,6 +510,13 @@ export async function fetchBookingsFromSupabase(limit = 20) {
   }
 
   try {
+    if (!DEMO_MODE && supabase.auth && typeof supabase.auth.getSession === 'function') {
+      const { data: sessionData } = await supabase.auth.getSession();
+      if (!sessionData?.session) {
+        return [];
+      }
+    }
+
     const { data, error } = await supabase
       .from('ambulance_bookings')
       .select('*')

@@ -2947,6 +2947,7 @@ html, body {
   max-width: 520px;
   max-height: 90vh;
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
   padding: 24px;
   position: relative;
   box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25);
@@ -6627,7 +6628,7 @@ html, body {
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 .phone-content {
-  padding-bottom: 32px;
+  padding-bottom: 48px;
 }
 .modal-overlay {
   padding-top: calc(16px + env(safe-area-inset-top, 0px));
@@ -6635,6 +6636,11 @@ html, body {
 }
 .modal-card {
   max-height: calc(100dvh - 32px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+}
+#btnSubmitCustomerBooking,
+#btnPayCashArrival {
+  touch-action: manipulation;
+  min-height: 48px;
 }
 .mobile-auth-gate-page {
   padding-top: env(safe-area-inset-top, 0px);
@@ -6647,7 +6653,10 @@ html, body {
 /* =====================================================================
    RECEIPT / INVOICE MODAL - compact, phone-first (class prefix .rcpt)
    ===================================================================== */
-#invoiceModal .modal-card { padding: 18px; }
+#invoiceModal .modal-card {
+  padding: 18px;
+  padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+}
 .rcpt { padding: 16px; font-size: 0.9rem; color: var(--text-main, #0F172A); }
 .rcpt-head {
   display: flex;

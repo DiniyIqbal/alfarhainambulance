@@ -200,7 +200,9 @@ export function generateIdempotencyKey({ email, hubId, pickupCoords, scheduledTi
   const coordKey = Array.isArray(pickupCoords)
     ? `${pickupCoords[0].toFixed(4)}_${pickupCoords[1].toFixed(4)}`
     : 'coords';
-  const timeKey = scheduledTime ? new Date(scheduledTime).toISOString().slice(0, 16) : 'asap';
+  const timeKey = scheduledTime
+    ? new Date(scheduledTime).toISOString().slice(0, 16)
+    : `asap_${Math.floor(Date.now() / 120000)}`;
   const cleanEmail = (email || 'demo').toLowerCase().trim();
   return `idemp_${cleanEmail}_${hubId}_${coordKey}_${timeKey}`;
 }
@@ -280,6 +282,160 @@ export function checkResourceConflicts({
   return { hasConflict: false, reason: null };
 }
 
+const GUARANTEED_BASE_BOOKING_COLS = [
+  'invoice_number', 'hub_id', 'hub_name', 'origin_name', 'destination_name',
+  'distance_km', 'trip_type', 'base_fare', 'extra_km_cost',
+  'assistance_package', 'assistance_cost', 'equipment_items', 'equipment_cost',
+  'misc_fee', 'total_fare', 'is_diesel_surge', 'plate_number', 'driver_name',
+  'contact_phone', 'patient_name', 'patient_phone', 'patient_email',
+  'payment_status', 'payment_method', 'status'
+];
+
+/**
+ * Resiliently inserts an ambulance booking row into Supabase:
+ * - Strips missing columns if the remote DB lags behind newer optional columns (PGRST204 / 42703)
+ * - Regenerates idempotency_key automatically if a 23505 unique index conflict occurs on it
+ * - Falls back once to base core columns if repeated schema mismatches occur
+ */
+export async function insertBookingRowWithFallback(supabase, bookingRow) {
+  if (!supabase) return { ok: false, error: { message: 'Supabase client unavailable' } };
+
+  const payload = Object.fromEntries(
+    Object.entries(bookingRow || {}).filter(([k, v]) => v !== undefined && !k.startsWith('_'))
+  );
+
+  let attempts = 0;
+  let lastError = null;
+  let sawSchemaMismatch = false;
+
+  while (attempts < 12) {
+    attempts += 1;
+    try {
+      const { error } = await supabase
+        .from('ambulance_bookings')
+        .insert([payload]);
+
+      if (!error) {
+        return { ok: true, strippedSchema: sawSchemaMismatch };
+      }
+
+      lastError = error;
+      const errMsg = String(error.message || '');
+      const errCombined = `${errMsg} ${error.details || ''}`.toLowerCase();
+
+      if (error.code === '23505') {
+        if (errCombined.includes('idempotency')) {
+          payload.idempotency_key = `${payload.idempotency_key || 'idemp'}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+          continue;
+        }
+        return { ok: true, alreadyExists: true };
+      }
+
+      const missingColMatch =
+        errMsg.match(/Could not find the ['"]?([a-zA-Z0-9_]+)['"]? column/i) ||
+        errMsg.match(/column ["']?([a-zA-Z0-9_]+)["']? (?:of relation|does not exist)/i);
+
+      if (missingColMatch && missingColMatch[1] && (missingColMatch[1] in payload)) {
+        const missingCol = missingColMatch[1];
+        console.warn(`[BookingInsert] Stripping missing remote column '${missingCol}' and retrying.`);
+        delete payload[missingCol];
+        sawSchemaMismatch = true;
+        continue;
+      }
+
+      if (error.code === 'PGRST204' || error.code === '42703') {
+        sawSchemaMismatch = true;
+      }
+
+      break;
+    } catch (err) {
+      lastError = err;
+      break;
+    }
+  }
+
+  if (sawSchemaMismatch) {
+    const minimalPayload = {};
+    for (const col of GUARANTEED_BASE_BOOKING_COLS) {
+      if (payload[col] !== undefined) minimalPayload[col] = payload[col];
+    }
+    try {
+      const { error: minErr } = await supabase
+        .from('ambulance_bookings')
+        .insert([minimalPayload]);
+
+      if (!minErr || (minErr.code === '23505' && !`${minErr.message || ''} ${minErr.details || ''}`.toLowerCase().includes('idempotency'))) {
+        return { ok: true, minimalFallback: true };
+      }
+      lastError = minErr;
+    } catch (minEx) {
+      lastError = minEx;
+    }
+  }
+
+  return { ok: false, error: lastError };
+}
+
+let offlineFlushInFlight = false;
+
+/**
+ * Retries uploading any bookings previously queued with _offlinePending = true.
+ */
+export async function flushOfflinePendingBookings() {
+  if (offlineFlushInFlight || typeof localStorage === 'undefined') return { syncedCount: 0 };
+  const supabase = getSupabaseClient();
+  if (!supabase) return { syncedCount: 0 };
+
+  offlineFlushInFlight = true;
+  let syncedCount = 0;
+  try {
+    const raw = localStorage.getItem('amc_all_bookings');
+    const list = raw ? JSON.parse(raw) : [];
+    if (!Array.isArray(list) || list.length === 0) return { syncedCount: 0 };
+
+    const pending = list.filter(b => b && b._offlinePending === true);
+    for (const item of pending) {
+      const res = await insertBookingRowWithFallback(supabase, toBookingRow(item));
+      if (res.ok) {
+        const cleaned = { ...item };
+        delete cleaned._offlinePending;
+        saveLocalBookingCache(cleaned, { force: true });
+        broadcastSyncEvent('INSERT_BOOKING', cleaned);
+        syncedCount += 1;
+      }
+    }
+  } catch (e) {
+    console.warn('Notice flushing pending offline bookings:', e?.message || e);
+  } finally {
+    offlineFlushInFlight = false;
+  }
+  return { syncedCount };
+}
+
+function emitNewBookingNotifications(booking) {
+  createInAppNotification({
+    bookingId: booking.id,
+    bookingRef: booking.invoice_number,
+    recipientEmail: 'admin@alfarhain.my',
+    recipientRole: 'admin',
+    title: 'Tempahan Baharu Diterima',
+    message: `Tempahan ${booking.invoice_number} oleh ${booking.patient_name} (${booking.package_name}) sedia untuk semakan kelulusan.`,
+    notificationType: 'BOOKING_SUBMITTED'
+  });
+
+  if (booking.patient_email) {
+    createInAppNotification({
+      bookingId: booking.id,
+      bookingRef: booking.invoice_number,
+      recipientEmail: booking.patient_email,
+      recipientRole: 'customer',
+      title: 'Permohonan Tempahan Dihantar',
+      message: `Permohonan tempahan ${booking.invoice_number} sedang disemak oleh HQ. Kami akan memaklumkan status kelulusan anda sebentar lagi.`,
+      notificationType: 'BOOKING_SUBMITTED'
+    });
+  }
+}
+
 /**
  * Validates and Prepares a New Booking Payload.
  * Idempotently creates or returns existing booking, saving immutable snapshots.
@@ -337,7 +493,11 @@ export async function createPatientBooking(bookingInput, allBookings = []) {
     scheduledTime: scheduledTimeValue
   });
 
-  const existing = (allBookings || []).find(b => b.idempotency_key === key || b.idempotencyKey === key);
+  const existing = (allBookings || []).find(b => {
+    if (!(b.idempotency_key === key || b.idempotencyKey === key)) return false;
+    const code = deriveCustomerStatus(b).code;
+    return !['selesai', 'ditolak', 'dibatalkan'].includes(code);
+  });
   if (existing) {
     return {
       success: true,
@@ -524,60 +684,33 @@ export async function createPatientBooking(bookingInput, allBookings = []) {
     updated_at: new Date().toISOString()
   };
 
-  // Save to local cache & broadcast immediately for responsiveness
-  saveLocalBookingCache(newBooking);
-  broadcastSyncEvent('INSERT_BOOKING', newBooking);
-
-  // In-App Notifications: To Admin and Customer
-  createInAppNotification({
-    bookingId: newBooking.id,
-    bookingRef: newBooking.invoice_number,
-    recipientEmail: 'admin@alfarhain.my',
-    recipientRole: 'admin',
-    title: 'Tempahan Baharu Diterima',
-    message: `Tempahan ${newBooking.invoice_number} oleh ${newBooking.patient_name} (${newBooking.package_name}) sedia untuk semakan kelulusan.`,
-    notificationType: 'BOOKING_SUBMITTED'
-  });
-
-  if (newBooking.patient_email) {
-    createInAppNotification({
-      bookingId: newBooking.id,
-      bookingRef: newBooking.invoice_number,
-      recipientEmail: newBooking.patient_email,
-      recipientRole: 'customer',
-      title: 'Permohonan Tempahan Dihantar',
-      message: `Permohonan tempahan ${newBooking.invoice_number} sedang disemak oleh HQ. Kami akan memaklumkan status kelulusan anda sebentar lagi.`,
-      notificationType: 'BOOKING_SUBMITTED'
-    });
-  }
-
-  // Push to Supabase if available
+  // Push to Supabase when configured; fall back to local/offline mode only when no backend is configured.
   const supabase = getSupabaseClient();
   if (supabase) {
-    try {
-      // Only real snake_case columns are sent (the camelCase aliases above are
-      // for the UI). No .select(): guests have no read access under RLS; the
-      // database trigger assigns ownership and the initial statuses.
-      const { error } = await supabase
-        .from('ambulance_bookings')
-        .insert([toBookingRow(newBooking)]);
-
-      if (!error || error.code === '23505') {
-        const cleanSynced = { ...newBooking, _offlinePending: false };
-        delete cleanSynced._offlinePending;
-        saveLocalBookingCache(cleanSynced, { force: true });
-        return { success: true, data: cleanSynced };
-      }
-      console.error('Supabase booking insert failed (marked pending offline sync):', error.message);
-      saveLocalBookingCache({ ...newBooking, _offlinePending: true }, { force: true });
-      return { success: true, offline: true, remoteError: error.message, data: newBooking };
-    } catch (e) {
-      console.warn('Supabase booking creation notice (persisted locally):', e.message);
-      saveLocalBookingCache({ ...newBooking, _offlinePending: true }, { force: true });
-      return { success: true, offline: true, remoteError: e.message, data: newBooking };
+    const insertRes = await insertBookingRowWithFallback(supabase, toBookingRow(newBooking));
+    if (insertRes.ok) {
+      const cleanSynced = { ...newBooking };
+      delete cleanSynced._offlinePending;
+      saveLocalBookingCache(cleanSynced, { force: true });
+      broadcastSyncEvent('INSERT_BOOKING', cleanSynced);
+      emitNewBookingNotifications(cleanSynced);
+      return { success: true, data: cleanSynced };
     }
+
+    const errDetail = insertRes.error?.message || 'Ralat pelayan';
+    console.error('Supabase booking insert failed (queued for retry):', errDetail);
+    saveLocalBookingCache({ ...newBooking, _offlinePending: true }, { force: true });
+    return {
+      success: false,
+      remoteFailed: true,
+      error: `Gagal menghantar tempahan ke pelayan HQ. Sila semak sambungan internet dan cuba lagi. (${errDetail})`,
+      data: newBooking
+    };
   }
 
+  saveLocalBookingCache(newBooking);
+  broadcastSyncEvent('INSERT_BOOKING', newBooking);
+  emitNewBookingNotifications(newBooking);
   return { success: true, offline: true, data: newBooking };
 }
 

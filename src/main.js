@@ -43,6 +43,7 @@ import {
   saveStoredUserProfile,
   resolveUserRole,
   redirectBasedOnRole,
+  refreshRealtimeAuth,
   hideDemoLoginUi,
   DEMO_MODE
 } from './services/supabaseClient.js';
@@ -104,7 +105,8 @@ import {
 } from './services/customerBookingModule.js';
 
 import {
-  createPatientBooking
+  createPatientBooking,
+  flushOfflinePendingBookings
 } from './services/bookingManagementService.js';
 
 /* =========================================================================
@@ -656,7 +658,31 @@ function initModeSegmentedSwitch() {
 /* =========================================================================
    7. DISPATCH 5-STEP TRACKER CONTROLLER
    ========================================================================= */
+function syncPatientInfoFromDom() {
+  const nameEl = document.getElementById('patientNameInput');
+  const phoneEl = document.getElementById('patientPhoneInput');
+  const ageEl = document.getElementById('patientAgeInput');
+  const genderEl = document.getElementById('patientGenderSelect');
+  const specEl = document.getElementById('specificDiseaseInput');
+  const standbyEl = document.getElementById('standbyEventNameInput');
+  const schedEl = document.getElementById('customerScheduledDateTime');
+
+  if (nameEl) state.patientInfo.name = nameEl.value.trim();
+  if (phoneEl) state.patientInfo.phone = phoneEl.value.trim();
+  if (ageEl) {
+    const parsed = parseInt(ageEl.value, 10);
+    state.patientInfo.age = Number.isNaN(parsed) ? '' : parsed;
+  }
+  if (genderEl) state.patientInfo.gender = genderEl.value;
+  if (specEl) state.patientInfo.specificDisease = specEl.value.trim();
+  if (standbyEl) state.standbyEventName = standbyEl.value.trim();
+  if (schedEl && state.scheduleType === 'scheduled' && schedEl.value) {
+    state.scheduledDateTime = schedEl.value;
+  }
+}
+
 function validateStep1BeforeNext() {
+  syncPatientInfoFromDom();
   const banner = document.getElementById('step1ValidationBanner');
   const showErr = (msg, targetId, focusableId = targetId) => {
     if (banner) {
@@ -842,24 +868,30 @@ function initPatientAndBookingSection() {
   }
 
   if (standbyEventName) {
-    standbyEventName.addEventListener('input', (e) => {
+    const syncStandby = (e) => {
       state.standbyEventName = e.target.value.trim();
-    });
+    };
+    standbyEventName.addEventListener('input', syncStandby);
+    standbyEventName.addEventListener('change', syncStandby);
   }
 
-  // Patient Info Inputs
+  // Patient Info Inputs (bind both input & change for iOS/Android autofill compatibility)
   if (patientName) {
-    patientName.addEventListener('input', (e) => {
+    const syncName = (e) => {
       state.patientInfo.name = e.target.value.trim();
       updatePatientSummaryBadges();
-    });
+    };
+    patientName.addEventListener('input', syncName);
+    patientName.addEventListener('change', syncName);
   }
 
   if (patientAge) {
-    patientAge.addEventListener('input', (e) => {
+    const syncAge = (e) => {
       state.patientInfo.age = parseInt(e.target.value, 10) || '';
       updatePatientSummaryBadges();
-    });
+    };
+    patientAge.addEventListener('input', syncAge);
+    patientAge.addEventListener('change', syncAge);
   }
 
   if (patientGender) {
@@ -877,9 +909,11 @@ function initPatientAndBookingSection() {
       patientPhoneField.value = savedPhone;
       state.patientInfo.phone = savedPhone;
     }
-    patientPhoneField.addEventListener('input', (e) => {
+    const syncPhone = (e) => {
       state.patientInfo.phone = e.target.value.trim();
-    });
+    };
+    patientPhoneField.addEventListener('input', syncPhone);
+    patientPhoneField.addEventListener('change', syncPhone);
   }
 
   const condSlidePanel = document.getElementById('mobilityConditionSlidePanel');
@@ -966,10 +1000,12 @@ function initPatientAndBookingSection() {
   });
 
   if (specificDiseaseField) {
-    specificDiseaseField.addEventListener('input', (e) => {
+    const syncSpec = (e) => {
       state.patientInfo.specificDisease = e.target.value.trim();
       updatePatientSummaryBadges();
-    });
+    };
+    specificDiseaseField.addEventListener('input', syncSpec);
+    specificDiseaseField.addEventListener('change', syncSpec);
   }
 
   function updatePatientSummaryBadges() {
@@ -2345,6 +2381,7 @@ function getOrGenerateInvoiceNumber() {
 }
 
 function getCurrentBookingPayload(paymentMethod = 'cash', paymentStatus = 'unpaid') {
+  syncPatientInfoFromDom();
   const user = getStoredUserProfile();
   const patientEmail = (user?.email || state.patientInfo?.email || '').trim();
   const patientName = (state.patientInfo?.name || user?.user_metadata?.name || user?.user_metadata?.full_name || 'Pesakit AMC').trim();
@@ -2539,7 +2576,8 @@ function initActionModals() {
 
   if (btnGenModal && invoiceModal) {
     btnGenModal.addEventListener('click', () => {
-      // Validate patient details and coordinates before opening invoice modal
+      // Sync DOM inputs first in case mobile browser autofill skipped input events
+      syncPatientInfoFromDom();
       const patientNameVal = (state.patientInfo?.name || '').trim();
       const patientPhoneVal = (state.patientInfo?.phone || '').trim();
 
@@ -2610,6 +2648,16 @@ function initActionModals() {
         }
       }
 
+      // Reset modal state from any prior read-only receipt inspection
+      state.paymentStatus = 'unpaid';
+      calculateAll();
+      const paymentActionBox = document.getElementById('invoicePaymentActionBox');
+      if (paymentActionBox) paymentActionBox.style.display = 'block';
+      if (btnPayCashArrival) {
+        btnPayCashArrival.disabled = false;
+        btnPayCashArrival.innerHTML = '<span>Hantar Tempahan</span>';
+      }
+
       playCalculateChime();
       invoiceModal.classList.add('show');
     });
@@ -2628,11 +2676,13 @@ function initActionModals() {
   // Submit the booking for HQ approval (payment comes later)
   if (btnPayCashArrival) {
     btnPayCashArrival.addEventListener('click', async () => {
+      if (btnPayCashArrival.disabled) return;
       try {
         btnPayCashArrival.disabled = true;
         btnPayCashArrival.innerHTML = '<span>⏳ Menghantar tempahan...</span>';
         playSuccessChime();
 
+        syncPatientInfoFromDom();
         const bookingPayload = getCurrentBookingPayload('cash', 'unpaid');
         bookingPayload.isScheduled = state.scheduleType === 'scheduled';
         bookingPayload.scheduledTime = state.scheduledDateTime;
@@ -2644,15 +2694,22 @@ function initActionModals() {
         const booking = res.data || bookingPayload;
         const inv = booking.invoice_number || booking.invoiceNumber;
 
+        // Clear cached draft invoice number so subsequent bookings always generate a new invoice & key
+        state.currentInvoiceNumber = null;
+
         localStorage.setItem('amc_active_invoice', inv);
-        renderUserProfileRecords();
+        loadAndRenderCustomerBookings({ silent: true });
+        scheduleProfileRecordsRefresh();
         if (invoiceModal) invoiceModal.classList.remove('show');
 
         // Show confirmation modal
         const confModal = document.getElementById('bookingConfirmationModal');
         const confRef = document.getElementById('confModalInvoiceRef');
         if (confRef) confRef.textContent = inv;
-        if (confModal) confModal.style.display = 'flex';
+        if (confModal) {
+          confModal.classList.add('show');
+          confModal.style.display = 'flex';
+        }
 
         btnPayCashArrival.disabled = false;
         btnPayCashArrival.innerHTML = '<span>Hantar Tempahan</span>';
@@ -4913,6 +4970,20 @@ function updateMobileAuthUI(user) {
     if (bigRole) bigRole.textContent = role;
     if (bigEmail) bigEmail.textContent = user.email;
     if (bigAvatar) bigAvatar.textContent = initials;
+
+    // Pre-fill empty phone input on mobile once signed in & trigger post-auth sync
+    const phoneInput = document.getElementById('patientPhoneInput');
+    const userPhone = String(user.user_metadata?.phone || '').trim();
+    if (phoneInput && !phoneInput.value.trim() && userPhone) {
+      phoneInput.value = userPhone;
+      state.patientInfo.phone = userPhone;
+    }
+
+    refreshRealtimeAuth();
+    flushOfflinePendingBookings().then(() => {
+      loadAndRenderCustomerBookings({ silent: true });
+      scheduleProfileRecordsRefresh();
+    });
   } else {
     if (label) label.textContent = 'Log Masuk';
     if (roleEl) roleEl.textContent = 'Pemandu / Krew';

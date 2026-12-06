@@ -48,7 +48,7 @@ const PARTNER_ROLE_LABELS = {
 
 import { fetchRoadRoute, haversineKm, estimateDurationMin } from '../services/routingService.js';
 import { playCalculateChime, playEmergencyAlertSiren, playSuccessChime } from '../utils/soundFx.js';
-import { initBookingManagementModule, renderBookingDashboard, getBookingsSnapshot, openBookingDetailDrawer } from './bookingManagementModule.js';
+import { initBookingManagementModule, renderBookingDashboard, getBookingsSnapshot, openBookingDetailDrawer, reloadAdminBookings } from './bookingManagementModule.js';
 import { deriveCustomerStatus } from '../services/bookingManagementService.js';
 import { loadDriverAdminData, reviewDriver, createDriverInvitation, actOnDriverInvitation } from './driverAdminService.js';
 import {
@@ -278,6 +278,7 @@ function initAuthentication() {
     if (authGate) authGate.classList.add('hidden');
     if (appShell) appShell.classList.remove('gate-locked');
     invalidateAllMaps();
+    reloadAdminBookings(portalState.currentUser);
   };
 
   const lockPortal = () => {

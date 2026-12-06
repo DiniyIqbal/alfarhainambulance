@@ -26,7 +26,8 @@ import {
   broadcastSyncEvent,
   subscribeToUnifiedSync,
   createLiveSyncHeartbeat,
-  isSupabaseConfigured
+  isSupabaseConfigured,
+  refreshRealtimeAuth
 } from '../services/supabaseClient.js';
 
 import {
@@ -95,6 +96,20 @@ function refreshOpenDrawerIfNeeded() {
   }
 }
 
+/**
+ * Forces a fresh authenticated reload of bookings & Realtime subscription (called on portal login / session restore).
+ */
+export async function reloadAdminBookings(adminUser = null) {
+  if (adminUser) {
+    activeAdminUser = adminUser;
+  }
+  await refreshRealtimeAuth();
+  await refreshBookingsData();
+  notifyBookingsChanged();
+  renderBookingDashboard();
+  refreshOpenDrawerIfNeeded();
+}
+
 export async function initBookingManagementModule(portalState, showToast, playSuccessChime) {
   if (portalState?.currentUser) {
     activeAdminUser = portalState.currentUser;
@@ -116,6 +131,16 @@ export async function initBookingManagementModule(portalState, showToast, playSu
       handleDeletedBooking(deletedB);
     }
   });
+
+  // Reload bookings immediately when HQ staff auth state signs in or refreshes
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener('amc-auth-state-changed', (e) => {
+      const ev = e?.detail?.event;
+      if (['SIGNED_IN', 'INITIAL_SESSION', 'TOKEN_REFRESHED'].includes(ev)) {
+        reloadAdminBookings();
+      }
+    });
+  }
 
   // Periodic + visibility/focus/online reconciliation heartbeat
   if (adminSyncHeartbeat) adminSyncHeartbeat.stop();
@@ -318,6 +343,29 @@ function setupBookingDeskListeners(showToast, playSuccessChime) {
       }
       renderBookingDashboard();
     });
+
+    // Inject manual sync button beside Reset Filters if not present
+    if (!document.getElementById('btnRefreshBookingsData')) {
+      const refreshBtn = document.createElement('button');
+      refreshBtn.type = 'button';
+      refreshBtn.id = 'btnRefreshBookingsData';
+      refreshBtn.className = 'btn-reset-filters';
+      refreshBtn.title = 'Muat semula senarai tempahan terkini daripada pelayan';
+      refreshBtn.innerHTML = '<span>🔄 Muat Semula</span>';
+      refreshBtn.addEventListener('click', async () => {
+        const origHtml = refreshBtn.innerHTML;
+        refreshBtn.disabled = true;
+        refreshBtn.innerHTML = '<span>⏳ Menyegerak...</span>';
+        try {
+          await reloadAdminBookings(activeAdminUser);
+          if (showToast) showToast('✓ Senarai tempahan disegerakkan daripada pelayan.');
+        } finally {
+          refreshBtn.disabled = false;
+          refreshBtn.innerHTML = origHtml;
+        }
+      });
+      btnReset.insertAdjacentElement('afterend', refreshBtn);
+    }
   }
 
   // KPI card clicks (Quick filter)

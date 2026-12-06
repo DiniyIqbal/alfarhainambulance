@@ -9,7 +9,8 @@ import {
   deriveCustomerStatus,
   filterBookingsList,
   customerCancelOrRequestBooking,
-  customerRequestReschedule
+  customerRequestReschedule,
+  flushOfflinePendingBookings
 } from './bookingManagementService.js';
 
 import {
@@ -166,11 +167,26 @@ export function initCustomerBookingModule(state) {
     }
   });
 
-  // 6. Periodic + visibility/focus/online reconciliation heartbeat
+  // 6. Reload bookings & flush pending offline queue when mobile auth resolves
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener('amc-auth-state-changed', (e) => {
+      const ev = e?.detail?.event;
+      if (['SIGNED_IN', 'INITIAL_SESSION', 'TOKEN_REFRESHED'].includes(ev)) {
+        flushOfflinePendingBookings().then(() => {
+          loadAndRenderCustomerBookings({ silent: true });
+        });
+      }
+    });
+  }
+
+  // 7. Periodic + visibility/focus/online reconciliation heartbeat
   if (customerSyncHeartbeat) customerSyncHeartbeat.stop();
   customerSyncHeartbeat = createLiveSyncHeartbeat({
     intervalMs: 15000,
-    onRefresh: () => loadAndRenderCustomerBookings({ silent: true })
+    onRefresh: async () => {
+      await flushOfflinePendingBookings();
+      await loadAndRenderCustomerBookings({ silent: true });
+    }
   });
 }
 
