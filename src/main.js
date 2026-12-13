@@ -231,6 +231,7 @@ document.addEventListener('DOMContentLoaded', () => {
   initCatalogSection();
   initUserProfileSection();
   initActionModals();
+  initLegalAndAccessibilityControls();
   initSupabaseIntegration();
   initMobileAuth();
   initPaymentReturnHandler();
@@ -1300,7 +1301,7 @@ function formatMobilityLabel(mobility) {
     Wheelchair: 'Wheelchair (Kerusi roda)',
     Stretcher: 'Stretcher (Usungan baring)'
   };
-  return map[mobility] || mobility || '—';
+  return map[mobility] || mobility || '-';
 }
 
 function formatPatientClinicalSummary({ mobility = '', chronicDiseases = [], specificDisease = '' } = {}) {
@@ -1360,7 +1361,7 @@ function applyClinicalBlockToInvoice(cond) {
 
   section.style.display = 'block';
   const summary = formatPatientClinicalSummary(cond || {});
-  if (mobEl) mobEl.textContent = hasMobility ? summary.mobilityText : '—';
+  if (mobEl) mobEl.textContent = hasMobility ? summary.mobilityText : '-';
   if (chronicEl) chronicEl.textContent = hasChronic ? summary.chronicText : (legacyNotes ? 'Lihat catatan khusus' : 'Tiada / Tidak dinyatakan');
 
   const specDisplay = specificText || (!hasMobility && !hasChronic ? legacyNotes : '');
@@ -5557,7 +5558,7 @@ function showOfficialTripReceipt(data) {
 
   setText('invNumber', data.inv);
   setText('invDate', data.date);
-  setText('invPatientName', data.patientName || '\u2014');
+  setText('invPatientName', data.patientName || '-');
   applyClinicalBlockToInvoice({
     mobility: data.mobility || '',
     chronicDiseases: data.chronicDiseases || [],
@@ -5618,4 +5619,60 @@ function showOfficialTripReceipt(data) {
       'Terima kasih kerana memilih Al-Farhain AMC.'
     );
   }
+}
+
+function initLegalAndAccessibilityControls() {
+  const legalModal = document.getElementById('legalInfoModal');
+  const legalTitle = document.getElementById('legalInfoModalTitle');
+  const legalBody = document.getElementById('legalInfoModalBody');
+  const closeLegal = document.getElementById('closeLegalModalBtn');
+
+  const docs = {
+    terms: {
+      title: 'Terma Penggunaan',
+      body: '<p>Perkhidmatan tempahan ambulans Al-Farhain Medical Center (AFAMS) tertakluk kepada pengesahan ketersediaan unit dan semakan oleh Pusat Operasi HQ (013-914 7606). Bayaran dalam talian hanya dibuka selepas tempahan diluluskan oleh HQ.</p>'
+    },
+    privacy: {
+      title: 'Dasar Privasi',
+      body: '<p>Maklumat pesakit, lokasi pengambilan, dan nombor telefon yang diberikan hanya digunakan untuk penyelarasan penghantaran ambulans, komunikasi operasi, serta rekod bil rasmi Al-Farhain Medical Center.</p>'
+    }
+  };
+
+  document.querySelectorAll('[data-legal-doc]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const doc = docs[btn.dataset.legalDoc] || docs.terms;
+      if (legalTitle) legalTitle.textContent = doc.title;
+      if (legalBody) legalBody.innerHTML = doc.body;
+      legalModal?.classList.add('show');
+    });
+  });
+
+  closeLegal?.addEventListener('click', () => legalModal?.classList.remove('show'));
+  legalModal?.addEventListener('click', (e) => {
+    if (e.target === legalModal) legalModal.classList.remove('show');
+  });
+
+  // Keyboard support on Stop 4 interactive row
+  const stopReturnRow = document.getElementById('stopReturnRow');
+  stopReturnRow?.addEventListener('keydown', (e) => {
+    if ((e.key === 'Enter' || e.key === ' ') && e.target === stopReturnRow) {
+      e.preventDefault();
+      stopReturnRow.click();
+    }
+  });
+
+  // Global Escape handler for all modals and dropdowns
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    document.querySelectorAll('.modal-overlay.show').forEach((m) => {
+      m.classList.remove('show');
+      if (m.id === 'bookingConfirmationModal') m.style.display = 'none';
+    });
+    const trackModal = document.getElementById('customerLiveTrackingModal');
+    if (trackModal && trackModal.style.display && trackModal.style.display !== 'none') {
+      trackModal.style.display = 'none';
+    }
+    document.getElementById('branchDropdownMenu')?.classList.remove('show');
+    document.getElementById('headerFontMenu')?.classList.remove('show');
+  });
 }

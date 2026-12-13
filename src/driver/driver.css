@@ -12,8 +12,8 @@
   --driver-bg-card: #FFFFFF;
   --driver-text-heading: #1E293B;
   --driver-text-body: #334155;
-  --driver-text-muted: #64748B;
-  --driver-text-dim: #94A3B8;
+  --driver-text-muted: #475569;
+  --driver-text-dim: #526071;
   --driver-border: #E2E8F0;
   --driver-border-subtle: #F1F5F9;
   --driver-green: #10B981;
@@ -40,8 +40,8 @@
   --driver-bg-card: #161D27;
   --driver-text-heading: #FFFFFF;
   --driver-text-body: #E2E8F0;
-  --driver-text-muted: #94A3B8;
-  --driver-text-dim: #64748B;
+  --driver-text-muted: #CBD5E1;
+  --driver-text-dim: #94A3B8;
   --driver-border: #263345;
   --driver-border-subtle: #1F2A39;
   --driver-green-bg: rgba(16, 185, 129, 0.15);
@@ -65,7 +65,7 @@ body.driver-body {
   display: flex;
   justify-content: center;
   align-items: flex-start;
-  min-height: 100vh;
+  min-height: 100dvh;
   padding: 0;
 }
 
@@ -73,8 +73,6 @@ body.driver-body {
 .driver-app-shell {
   width: 100%;
   max-width: 440px;
-  height: 100vh;
-  height: -webkit-fill-available;
   height: 100dvh;
   background-color: var(--driver-bg-page);
   position: relative;
@@ -1651,7 +1649,128 @@ body.driver-body {
 
 .driver-row-arrow {
   font-size: 1.15rem;
-  color: #94A3B8;
+  color: #475569;
   font-weight: 700;
+}
+
+/* =====================================================================
+   HARD GATE ACCESSIBILITY, STATES & CONTROLS
+   ===================================================================== */
+a[href],
+button:not(:disabled),
+summary,
+select:not(:disabled),
+label[for],
+[role="button"],
+[role="checkbox"],
+[role="tab"] {
+  cursor: pointer;
+}
+
+button:disabled,
+select:disabled,
+input:disabled,
+textarea:disabled {
+  cursor: not-allowed;
+}
+
+:focus-visible {
+  outline: 2.5px solid #C61E2F !important;
+  outline-offset: 2px !important;
+}
+
+[data-theme="dark"] :focus-visible {
+  outline-color: #FF6B7A !important;
+}
+
+.driver-bell-btn,
+.driver-nav-back-btn,
+.driver-rekod-tab-btn,
+.driver-dock-item {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+button.driver-card-btn {
+  width: 100%;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+}
+
+.driver-rekod-tabs-bar {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.2fr;
+  background: var(--driver-border-subtle);
+  border: 1px solid var(--driver-border);
+  border-radius: 999px;
+  padding: 3px;
+  gap: 4px;
+}
+
+.driver-rekod-tab-btn {
+  background: none;
+  color: var(--driver-text-muted);
+  border: none;
+  padding: 6px 8px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.driver-rekod-tab-btn.active {
+  background: var(--driver-red);
+  color: #FFFFFF;
+  font-weight: 800;
+}
+
+.driver-summary-link-btn {
+  background: none;
+  border: none;
+  padding: 8px 4px;
+  min-height: 36px;
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: var(--driver-red);
+}
+
+.driver-sync-banner {
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: var(--driver-blue-bg);
+  color: #0369A1;
+  border: 1px solid rgba(3, 105, 161, 0.25);
+}
+
+.driver-sync-banner.is-error {
+  background: #FEF2F2;
+  color: #991B1B;
+  border-color: #FECACA;
+}
+
+.driver-sync-retry-btn {
+  background: #991B1B;
+  color: #FFFFFF;
+  border: none;
+  border-radius: 6px;
+  padding: 6px 12px;
+  min-height: 36px;
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
 

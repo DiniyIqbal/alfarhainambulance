@@ -2,7 +2,7 @@
 <html lang="ms">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Al-Farhain AMC Ambulans | Kalkulator Tambang &amp; Pengurusan Fleet</title>
   <meta name="description" content="Sistem Pengurusan Ambulans Al-Farhain Medical Center (AMC). Pengurusan Fleet, Prestasi Operasi, Katalog Harga, dan Kalkulator Tambang Perubatan 24 Jam.">
   <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
@@ -14,6 +14,11 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="AFAMS">
+
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
 
   <!-- Leaflet CSS for OpenStreetMap -->
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
@@ -35,7 +40,7 @@
            ============================================================== -->
       <div class="auth-screen-panel active" id="authScreenUserLogin">
         <div class="auth-hero-container">
-          <img src="/auth_hero_user_v2.png" class="auth-hero-banner" alt="Al-Farhain AMC Ambulans - Perjalanan selamat, bermula di sini.">
+          <img src="/auth_hero_user_v2.png" class="auth-hero-banner" alt="Al-Farhain AMC Ambulans - Perjalanan selamat, bermula di sini." width="640" height="360" fetchpriority="high">
         </div>
 
         <div class="auth-card-sheet">
@@ -122,12 +127,12 @@
            ============================================================== -->
       <div class="auth-screen-panel" id="authScreenUserRegister">
         <div class="auth-hero-container reg-hero">
-          <img src="/auth_hero_user_v2.png" class="auth-hero-banner" alt="Cipta akaun anda">
+          <img src="/auth_hero_user_v2.png" class="auth-hero-banner" alt="Cipta akaun anda" width="640" height="360">
         </div>
 
         <div class="auth-card-sheet">
           <div class="auth-header-texts">
-            <h1 class="auth-main-title">Cipta akaun anda</h1>
+            <h2 class="auth-main-title">Cipta akaun anda</h2>
             <p class="auth-sub-title">Urus tempahan ambulans dengan lebih mudah</p>
           </div>
 
@@ -142,9 +147,9 @@
 
           <form id="formUserRegister" class="auth-form-fields">
             <div class="auth-field-group">
-              <label class="auth-field-label">Nama penuh</label>
+              <label class="auth-field-label" for="userRegName">Nama penuh</label>
               <div class="auth-input-wrap">
-                <span class="auth-input-icon">
+                <span class="auth-input-icon" aria-hidden="true">
                   <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
                 </span>
                 <input type="text" id="userRegName" placeholder="Nama seperti dalam dokumen" required>
@@ -152,7 +157,7 @@
             </div>
 
             <div class="auth-field-group">
-              <label class="auth-field-label">No. telefon</label>
+              <label class="auth-field-label" for="userRegPhone">No. telefon</label>
               <div class="auth-phone-input-wrap">
                 <span class="auth-phone-prefix">🇲🇾 +60</span>
                 <input type="tel" id="userRegPhone" placeholder="12 345 6789" required>
@@ -160,9 +165,9 @@
             </div>
 
             <div class="auth-field-group">
-              <label class="auth-field-label">E-mel</label>
+              <label class="auth-field-label" for="userRegEmail">E-mel</label>
               <div class="auth-input-wrap">
-                <span class="auth-input-icon">
+                <span class="auth-input-icon" aria-hidden="true">
                   <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="2"></rect><polyline points="3 7 12 13 21 7"></polyline></svg>
                 </span>
                 <input type="email" id="userRegEmail" placeholder="nama@contoh.com" required>
@@ -170,23 +175,26 @@
             </div>
 
             <div class="auth-field-group">
-              <label class="auth-field-label">Kata laluan</label>
+              <label class="auth-field-label" for="userRegPassword">Kata laluan</label>
               <div class="auth-input-wrap">
-                <span class="auth-input-icon">
+                <span class="auth-input-icon" aria-hidden="true">
                   <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="11" width="16" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path><circle cx="12" cy="16" r="1" fill="currentColor"></circle></svg>
                 </span>
                 <input type="password" id="userRegPassword" placeholder="••••••••••••" required minlength="6">
-                <button type="button" class="auth-password-toggle" data-toggle="userRegPassword">
-                  <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+                <button type="button" class="auth-password-toggle" data-toggle="userRegPassword" aria-label="Tunjuk kata laluan">
+                  <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"></path><circle cx="12" cy="12" r="3"></circle></svg>
                 </button>
               </div>
               <div class="auth-field-hint">Gunakan sekurang-kurangnya 6-12 aksara.</div>
             </div>
 
-            <label class="auth-checkbox-row">
-              <input type="checkbox" id="userRegTerms" required checked>
-              <span>Saya bersetuju dengan <a href="#" class="auth-red-link">Terma Penggunaan</a> dan <a href="#" class="auth-red-link">Dasar Privasi</a>.</span>
-            </label>
+            <div class="auth-checkbox-row">
+              <label for="userRegTerms" style="display:inline-flex;align-items:center;gap:8px;cursor:pointer;">
+                <input type="checkbox" id="userRegTerms" required checked>
+                <span>Saya bersetuju dengan</span>
+              </label>
+              <span><button type="button" class="auth-red-link" data-legal-doc="terms">Terma Penggunaan</button> dan <button type="button" class="auth-red-link" data-legal-doc="privacy">Dasar Privasi</button>.</span>
+            </div>
 
             <div class="auth-status-alert" id="userRegAlert" style="display:none;"></div>
 
@@ -216,12 +224,12 @@
            ============================================================== -->
       <div class="auth-screen-panel" id="authScreenDriverLogin">
         <div class="auth-hero-container driver-hero">
-          <img src="/auth_hero_user_v2.png" class="auth-hero-banner" alt="Portal Pemandu Al-Farhain AMC Ambulans">
+          <img src="/auth_hero_user_v2.png" class="auth-hero-banner" alt="Portal Pemandu Al-Farhain AMC Ambulans" width="640" height="360">
         </div>
 
         <div class="auth-card-sheet">
           <div class="auth-header-texts">
-            <h1 class="auth-main-title">Selamat kembali</h1>
+            <h2 class="auth-main-title">Selamat kembali</h2>
             <p class="auth-sub-title">Log masuk ke akaun pemandu anda</p>
           </div>
 
@@ -315,12 +323,12 @@
            ============================================================== -->
       <div class="auth-screen-panel" id="authScreenDriverActivate">
         <div class="auth-hero-container act-hero">
-          <img src="/auth_hero_user_v2.png" class="auth-hero-banner" alt="Aktifkan akaun pemandu">
+          <img src="/auth_hero_user_v2.png" class="auth-hero-banner" alt="Aktifkan akaun pemandu" width="640" height="360">
         </div>
 
         <div class="auth-card-sheet">
           <div class="auth-header-texts">
-            <h1 class="auth-main-title">Daftar akaun pemandu</h1>
+            <h2 class="auth-main-title">Daftar akaun pemandu</h2>
             <p class="auth-sub-title">Cipta akaun baharu atau guna kod jemputan HQ</p>
           </div>
 
@@ -355,7 +363,7 @@
           <form id="formDriverActivate" class="auth-form-fields">
             <div id="driverActStep1">
               <div class="auth-field-group">
-                <label class="auth-field-label">
+                <label class="auth-field-label" for="driverActEmail">
                   <span>✉️</span> <span>Emel kerja</span>
                 </label>
                 <div class="auth-input-wrap">
@@ -364,7 +372,7 @@
               </div>
 
               <div class="auth-field-group">
-                <label class="auth-field-label">
+                <label class="auth-field-label" for="driverActPhone">
                   <span>📞</span> <span>No. telefon</span>
                 </label>
                 <div class="auth-phone-input-wrap">
@@ -374,11 +382,11 @@
               </div>
 
               <div class="auth-field-group">
-                <label class="auth-field-label">
+                <label class="auth-field-label" for="driverActBranch">
                   <span>🏢</span> <span>Cawangan bertugas</span>
                 </label>
                 <div class="auth-input-wrap">
-                  <select id="driverActBranch" style="width:100%;height:44px;border:none;background:transparent;padding:0 12px;font-size:0.88rem;font-weight:600;color:#0F172A;outline:none;">
+                  <select id="driverActBranch" style="width:100%;height:44px;border:none;background:transparent;padding:0 12px;font-size:0.88rem;font-weight:600;color:#0F172A;">
                     <option value="kok_lanas">HQ Kok Lanas (Kelantan)</option>
                     <option value="raub">Cawangan Raub (Pahang)</option>
                     <option value="jeli">Cawangan Jeli (Kelantan)</option>
@@ -388,7 +396,7 @@
               </div>
 
               <div class="auth-field-group">
-                <label class="auth-field-label">
+                <label class="auth-field-label" for="driverActCode">
                   <span>🎟️</span> <span>Kod jemputan HQ (Pilihan)</span>
                 </label>
                 <div class="auth-input-wrap">
@@ -422,7 +430,7 @@
               </div>
 
               <div class="auth-field-group">
-                <label class="auth-field-label">
+                <label class="auth-field-label" for="driverActFullName">
                   <span>👤</span> <span>Nama penuh</span>
                 </label>
                 <div class="auth-input-wrap">
@@ -431,7 +439,7 @@
               </div>
 
               <div class="auth-field-group">
-                <label class="auth-field-label">
+                <label class="auth-field-label" for="driverActIC">
                   <span>🪪</span> <span>No. Kad Pengenalan (MyKad)</span>
                 </label>
                 <div class="auth-input-wrap">
@@ -440,19 +448,19 @@
               </div>
 
               <div class="auth-field-group">
-                <label class="auth-field-label">
+                <label class="auth-field-label" for="driverActPassword">
                   <span>🔒</span> <span>Cipta kata laluan baharu</span>
                 </label>
                 <div class="auth-input-wrap">
                   <input type="password" id="driverActPassword" placeholder="Minimum 6 aksara" required minlength="6">
                   <button type="button" class="auth-input-action-btn" data-toggle="driverActPassword" aria-label="Lihat kata laluan">
-                    <svg viewBox="0 0 24 24" width="18" height="18"><path d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z"/></svg>
+                    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z"/></svg>
                   </button>
                 </div>
               </div>
 
               <div class="auth-field-group">
-                <label class="auth-field-label">
+                <label class="auth-field-label" for="driverActConfirmPassword">
                   <span>🔒</span> <span>Sahkan kata laluan</span>
                 </label>
                 <div class="auth-input-wrap">
@@ -483,8 +491,8 @@
               </p>
 
               <div style="background:#f8fafc;padding:12px;border-radius:10px;text-align:left;font-size:0.78rem;color:#334155;margin-bottom:16px;border:1px solid #e2e8f0;">
-                <div><strong>Emel Berdaftar:</strong> <span id="waitDriverEmail">—</span></div>
-                <div style="margin-top:4px;"><strong>Cawangan:</strong> <span id="waitDriverBranch">—</span></div>
+                <div><strong>Emel Berdaftar:</strong> <span id="waitDriverEmail">-</span></div>
+                <div style="margin-top:4px;"><strong>Cawangan:</strong> <span id="waitDriverBranch">-</span></div>
                 <div style="margin-top:4px;"><strong>Akses Dispatch:</strong> <span style="color:#c61e2f;font-weight:700;">Disekat (Menanti Kelulusan)</span></div>
               </div>
 
@@ -556,14 +564,14 @@
             </svg>
           </button>
           <div class="branch-dropdown-menu" id="branchDropdownMenu">
-            <div class="branch-item active" data-hub="kok_lanas">
+            <button type="button" class="branch-item active" data-hub="kok_lanas">
               <span class="branch-item-name">Kok Lanas HQ</span>
               <span class="branch-item-plate">VPQ 7606 (Kelantan)</span>
-            </div>
-            <div class="branch-item" data-hub="raub">
+            </button>
+            <button type="button" class="branch-item" data-hub="raub">
               <span class="branch-item-name">Cawangan Raub</span>
               <span class="branch-item-plate">DFG 7606 (Pahang)</span>
-            </div>
+            </button>
           </div>
         </div>
 
@@ -576,8 +584,8 @@
           </button>
 
           <!-- Theme Toggle Circle (Moon Icon) -->
-          <button type="button" class="header-circle-btn" id="themeToggleBtn" title="Tukar Tema Paparan">
-            <svg id="themeToggleMoonSvg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <button type="button" class="header-circle-btn" id="themeToggleBtn" title="Tukar Tema Paparan" aria-label="Tukar tema paparan">
+            <svg id="themeToggleMoonSvg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
             </svg>
             <span id="themeToggleIcon" style="display:none;">🌙</span>
@@ -593,7 +601,7 @@
             </button>
             <div class="header-font-menu header-profile-dropdown" id="headerFontMenu">
               <!-- User Profile Card -->
-              <div class="header-profile-card" id="mobileAuthBtn" title="Klik untuk lihat butiran akaun anda">
+              <button type="button" class="header-profile-card" id="mobileAuthBtn" title="Klik untuk lihat butiran akaun anda">
                 <div class="header-profile-avatar" id="headerMenuAvatar">👤</div>
                 <div class="header-profile-meta">
                   <div class="header-profile-name" id="mobileAuthLabel">Pengguna</div>
@@ -603,17 +611,17 @@
                     <span>Sesi Aktif</span>
                   </div>
                 </div>
-              </div>
+              </button>
 
               <div class="font-menu-divider"></div>
 
               <!-- Log Out Item -->
-              <div class="header-logout-item" id="mobileHeaderSignOutBtn" title="Log keluar dari sesi ini">
-                <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
+              <button type="button" class="header-logout-item" id="mobileHeaderSignOutBtn" title="Log keluar dari sesi ini">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">
                   <path d="M17 7l-1.41 1.41L18.17 11H8v2h10.17l-2.58 2.58L17 17l5-5zM4 5h8V3H4c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h8v-2H4V5z"/>
                 </svg>
                 <span>Log Keluar</span>
-              </div>
+              </button>
             </div>
           </div>
         </div>
@@ -677,30 +685,30 @@
               <div class="ui-card booking-type-section-card">
                 <div class="card-mini-label">JENIS TEMPAHAN (BOOKING SECTION)</div>
                 <div class="booking-type-toggle-grid">
-                  <div class="booking-type-card active" id="btnBookingTypeRegular" data-type="regular_trip">
+                  <button type="button" class="booking-type-card active" id="btnBookingTypeRegular" data-type="regular_trip">
                     <div class="btype-icon">🚑</div>
                     <div class="btype-info">
                       <div class="btype-title">Ambulance Regular Trip</div>
                       <div class="btype-sub">Rawatan rutin, discaj hospital &amp; pemindahan</div>
                     </div>
                     <div class="btype-radio-circle">✓</div>
-                  </div>
+                  </button>
 
-                  <div class="booking-type-card" id="btnBookingTypeStandby" data-type="event_standby">
+                  <button type="button" class="booking-type-card" id="btnBookingTypeStandby" data-type="event_standby">
                     <div class="btype-icon">🎪</div>
                     <div class="btype-info">
                       <div class="btype-title">Ambulance Standby (Event)</div>
                       <div class="btype-sub">Sukan, acara rasmi, konsert &amp; tapak program</div>
                     </div>
                     <div class="btype-radio-circle">✓</div>
-                  </div>
+                  </button>
                 </div>
 
                 <!-- Standby Event Extra Options (Visible when Standby is selected) -->
                 <div class="standby-event-options-box" id="standbyEventOptionsBox" style="display: none;">
                   <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px;">
                     <div>
-                      <label class="field-micro-label">TEMPOH MASA STANDBY</label>
+                      <label class="field-micro-label" for="standbyDurationSelect">TEMPOH MASA STANDBY</label>
                       <select id="standbyDurationSelect" class="search-bar-box" style="width: 100%; margin-top: 4px; font-weight: 700;">
                         <option value="4" selected>4 Jam (Standard RM450)</option>
                         <option value="8">8 Jam (Sehari RM800)</option>
@@ -709,7 +717,7 @@
                       </select>
                     </div>
                     <div>
-                      <label class="field-micro-label">NAMA ACARA / PROGRAM</label>
+                      <label class="field-micro-label" for="standbyEventNameInput">NAMA ACARA / PROGRAM</label>
                       <input type="text" id="standbyEventNameInput" class="search-bar-box" style="width: 100%; margin-top: 4px;" placeholder="Cth: Kejohanan Sukan / Konsert">
                     </div>
                   </div>
@@ -722,7 +730,7 @@
                 
                 <div class="patient-fields-grid">
                   <div class="pfield-full">
-                    <label class="field-micro-label">* NAMA PESAKIT (PATIENT NAME)</label>
+                    <label class="field-micro-label" for="patientNameInput">* NAMA PESAKIT (PATIENT NAME)</label>
                     <input type="text" id="patientNameInput" class="search-bar-box" style="width: 100%; margin-top: 4px; font-weight: 700;" placeholder="Nama penuh pesakit" autocomplete="off">
                   </div>
 
@@ -733,11 +741,11 @@
 
                   <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
                     <div>
-                      <label class="field-micro-label">* UMUR (AGE)</label>
+                      <label class="field-micro-label" for="patientAgeInput">* UMUR (AGE)</label>
                       <input type="number" id="patientAgeInput" class="search-bar-box" style="width: 100%; margin-top: 4px;" placeholder="Cth: 58" min="1" max="120" inputmode="numeric">
                     </div>
                     <div>
-                      <label class="field-micro-label">* JANTINA (GENDER)</label>
+                      <label class="field-micro-label" for="patientGenderSelect">* JANTINA (GENDER)</label>
                       <select id="patientGenderSelect" class="search-bar-box" style="width: 100%; margin-top: 4px;">
                         <option value="" selected>Pilih</option>
                         <option value="Lelaki">Lelaki (Male)</option>
@@ -748,7 +756,7 @@
 
                   <!-- Mobility Selector: Walking / Wheelchair / Stretcher -->
                   <div class="pfield-full">
-                    <label class="field-micro-label">* MOBILITI PESAKIT (MOBILITY STATUS)</label>
+                    <span class="field-micro-label">* MOBILITI PESAKIT (MOBILITY STATUS)</span>
                     <div class="mobility-pills-row" id="mobilityPillsContainer">
                       <button type="button" class="mobility-pill-btn" data-mobility="Walking">
                         <span class="mob-icon">🚶</span>
@@ -786,7 +794,7 @@
                       </div>
 
                       <div class="mobility-cond-section">
-                        <label class="field-micro-label">PENYAKIT KRONIK BIASA (PILIH YANG BERKAITAN)</label>
+                        <span class="field-micro-label">PENYAKIT KRONIK BIASA (PILIH YANG BERKAITAN)</span>
                         <div class="chronic-chips-grid" id="chronicDiseaseChipsContainer">
                           <button type="button" class="chronic-chip-btn" data-disease="Kencing Manis (Diabetes)">Kencing Manis (Diabetes)</button>
                           <button type="button" class="chronic-chip-btn" data-disease="Darah Tinggi (Hipertensi)">Darah Tinggi (Hipertensi)</button>
@@ -834,7 +842,7 @@
                 </div>
 
                 <div id="scheduledTimeInputsBox" style="display:none; margin-top:10px; padding-top:10px; border-top:1px dashed #CBD5E1;">
-                  <label class="field-micro-label">* PILIH TARIKH &amp; MASA (ASIA/KUALA_LUMPUR)</label>
+                  <label class="field-micro-label" for="customerScheduledDateTime">* PILIH TARIKH &amp; MASA (ASIA/KUALA_LUMPUR)</label>
                   <input type="datetime-local" id="customerScheduledDateTime" class="search-bar-box" style="width:100%; margin-top:4px; font-weight:700; font-size:0.85rem;">
                   <div style="font-size:0.68rem; color:#059669; margin-top:4px;">⏱️ Masa perjalanan akan diselaraskan mengikut zon masa Malaysia.</div>
                 </div>
@@ -845,7 +853,7 @@
                   <div class="stops-connector-line"></div>
 
                   <!-- Stop 1: Pangkalan -->
-                  <div class="location-stop-item" id="stopPangkalanRow" title="Tukar Pangkalan Bertolak">
+                  <button type="button" class="location-stop-item" id="stopPangkalanRow" title="Tukar Pangkalan Bertolak">
                     <div class="stop-left-group">
                       <div class="stop-node-icon pangkalan">P</div>
                       <div class="stop-text-block">
@@ -854,10 +862,10 @@
                       </div>
                     </div>
                     <span class="stop-chevron">›</span>
-                  </div>
+                  </button>
 
                   <!-- Stop 2: Pengambilan -->
-                  <div class="location-stop-item" id="stopPickupRow" title="Pilih Kawasan Pengambilan Pesakit">
+                  <button type="button" class="location-stop-item" id="stopPickupRow" title="Pilih Kawasan Pengambilan Pesakit">
                     <div class="stop-left-group">
                       <div class="stop-node-icon pickup">A</div>
                       <div class="stop-text-block">
@@ -866,10 +874,10 @@
                       </div>
                     </div>
                     <span class="stop-chevron">›</span>
-                  </div>
+                  </button>
 
                   <!-- Stop 3: Pusat Perubatan Destinasi -->
-                  <div class="location-stop-item" id="stopDestRow" title="Pilih Pusat Perubatan Destinasi">
+                  <button type="button" class="location-stop-item" id="stopDestRow" title="Pilih Pusat Perubatan Destinasi">
                     <div class="stop-left-group">
                       <div class="stop-node-icon dest" id="stopDestIcon">D</div>
                       <div class="stop-text-block">
@@ -878,10 +886,10 @@
                       </div>
                     </div>
                     <span class="stop-chevron">›</span>
-                  </div>
+                  </button>
 
                   <!-- Stop 4: Hantar Pulang / Destinasi Ke-2 (Optional Multi-Stop) -->
-                  <div class="location-stop-item" id="stopReturnRow" style="display: none;" title="Pilih Destinasi Hantar Pulang / Pusat Perubatan Seterusnya">
+                  <div class="location-stop-item" id="stopReturnRow" role="button" tabindex="0" style="display: none;" title="Pilih Destinasi Hantar Pulang / Pusat Perubatan Seterusnya">
                     <div class="stop-left-group">
                       <div class="stop-node-icon return" id="stopReturnIcon">🔄</div>
                       <div class="stop-text-block">
@@ -890,7 +898,7 @@
                       </div>
                     </div>
                     <div style="display: flex; align-items: center; gap: 8px;">
-                      <button type="button" class="btn-remove-stop" id="btnRemoveStop4" title="Buang Destinasi Ini">&times;</button>
+                      <button type="button" class="btn-remove-stop" id="btnRemoveStop4" title="Buang Destinasi Ini" aria-label="Buang destinasi tambahan">&times;</button>
                       <span class="stop-chevron">›</span>
                     </div>
                   </div>
@@ -907,7 +915,7 @@
                 </div>
 
                 <!-- Mini Map Preview with route line -->
-                <div class="mini-map-preview-box" id="miniMapContainer" title="Klik untuk lihat peta penuh">
+                <div class="mini-map-preview-box" id="miniMapContainer" role="button" tabindex="0" aria-label="Buka peta penuh laluan" title="Klik untuk lihat peta penuh">
                   <div id="miniLeafletMap"></div>
                   <div class="mini-map-expand-pill">
                     <span>🗺️</span> <span>Buka Peta</span>
@@ -918,12 +926,12 @@
                 <div class="distance-split-row">
                   <div class="dist-left">
                     <span>🛣️</span>
-                    <span id="displayDistanceSplit">25.2 km + 1.1 km</span>
+                    <span id="displayDistanceSplit">-</span>
                     <span style="font-size: 0.65rem; color: var(--text-muted);">(Jarak jalan + akses)</span>
                   </div>
                   <div class="dist-right">
                     <span>Jumlah keseluruhan:</span>
-                    <span class="dist-total-bold" id="displayTotalKm">26.3 km</span>
+                    <span class="dist-total-bold" id="displayTotalKm">0.0 km</span>
                   </div>
                 </div>
               </div>
@@ -934,10 +942,10 @@
                   <div class="estimate-calc-icon">🧮</div>
                   <div class="estimate-title-group">
                     <span class="estimate-title">Anggaran asas</span>
-                    <span class="estimate-formula-text" id="displayEstimateFormula">RM250 + (1.3 km × RM3) Kadar asas + jarak tambahan</span>
+                    <span class="estimate-formula-text" id="displayEstimateFormula">Kadar asas + jarak tambahan mengikut laluan</span>
                   </div>
                 </div>
-                <div class="estimate-price-large" id="displayStep1Price">RM253.90</div>
+                <div class="estimate-price-large" id="displayStep1Price">RM0.00</div>
               </div>
 
               <!-- Inline Step 1 Validation Alert -->
@@ -1048,11 +1056,11 @@
               <div class="patient-summary-details-grid">
                 <div>
                   <span class="sum-micro-lbl">NAMA PESAKIT</span>
-                  <span class="sum-bold-val" id="invSummaryPatientName">—</span>
+                  <span class="sum-bold-val" id="invSummaryPatientName">-</span>
                 </div>
                 <div>
                   <span class="sum-micro-lbl">UMUR &amp; JANTINA</span>
-                  <span class="sum-bold-val" id="invSummaryPatientAgeGender">—</span>
+                  <span class="sum-bold-val" id="invSummaryPatientAgeGender">-</span>
                 </div>
                 <div style="grid-column: 1 / -1; padding-top: 8px; border-top: 1px dashed var(--border-light);">
                   <span class="sum-micro-lbl">PENYAKIT KRONIK &amp; KEADAAN KHUSUS</span>
@@ -1114,7 +1122,7 @@
 
               <div class="cost-total-row">
                 <span class="cost-total-label">Jumlah anggaran</span>
-                <span class="cost-total-price" id="invSummaryGrandTotal">RM503.90</span>
+                <span class="cost-total-price" id="invSummaryGrandTotal">RM0.00</span>
               </div>
 
               <div class="info-note-box">
@@ -1141,9 +1149,6 @@
 
         </section>
 
-        <!-- =============================================================
-             VIEW 2: TUGASAN LAPANGAN (SCREEN 06 — MENUJU HOSPITAL SPEC)
-             ============================================================= -->
         <!-- =============================================================
              VIEW 2: TEMPAHAN SAYA (CUSTOMER BOOKINGS MANAGEMENT)
              ============================================================= -->
@@ -1213,10 +1218,10 @@
           <!-- Tracking Header Bar -->
           <div style="background:var(--amc-red); color:#fff; padding:12px 16px; display:flex; justify-content:space-between; align-items:center; position:sticky; top:0; z-index:10001;">
             <div style="display:flex; align-items:center; gap:8px;">
-              <button type="button" id="btnCloseLiveTrackingModal" style="background:rgba(255,255,255,0.2); border:none; color:#fff; border-radius:50%; width:32px; height:32px; font-size:1.1rem; cursor:pointer;">←</button>
+              <button type="button" id="btnCloseLiveTrackingModal" aria-label="Tutup penjejakan langsung" style="background:rgba(255,255,255,0.2); border:none; color:#fff; border-radius:50%; width:44px; height:44px; font-size:1.1rem; cursor:pointer;">←</button>
               <div>
                 <h3 style="font-size:0.95rem; font-weight:800; margin:0;">Jejak Ambulans Langsung</h3>
-                <span id="trackModalRefText" style="font-size:0.7rem; opacity:0.9;">AMC-1043</span>
+                <span id="trackModalRefText" style="font-size:0.7rem; opacity:0.9;">-</span>
               </div>
             </div>
             <span class="live-dot-green"></span>
@@ -1228,14 +1233,14 @@
               <div class="tugasan-stat-card">
                 <div class="tugasan-stat-icon-wrap">⏱️</div>
                 <div class="tugasan-stat-info">
-                  <span class="tugasan-stat-val" id="trackModalEta">9 min</span>
+                  <span class="tugasan-stat-val" id="trackModalEta">-</span>
                   <span class="tugasan-stat-lbl">Anggaran tiba</span>
                 </div>
               </div>
               <div class="tugasan-stat-card">
                 <div class="tugasan-stat-icon-wrap">🛣️</div>
                 <div class="tugasan-stat-info">
-                  <span class="tugasan-stat-val" id="trackModalDist">4.1 km</span>
+                  <span class="tugasan-stat-val" id="trackModalDist">-</span>
                   <span class="tugasan-stat-lbl">Jarak berbaki</span>
                 </div>
               </div>
@@ -1314,10 +1319,10 @@
             <div class="profile-avatar-wrapper">
               <div class="profile-avatar-display" id="profileAvatarDisplay">
                 <span id="profileAvatarText">NF</span>
-                <img id="profileAvatarImg" src="" alt="Foto Profil" style="display:none;width:100%;height:100%;object-fit:cover;border-radius:50%;">
+                <img id="profileAvatarImg" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E" alt="Foto Profil" width="64" height="64" style="display:none;width:100%;height:100%;object-fit:cover;border-radius:50%;">
               </div>
-              <label for="profilePhotoInput" class="profile-avatar-camera-btn" title="Tambah / Tukar Foto Profil">
-                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5">
+              <label for="profilePhotoInput" class="profile-avatar-camera-btn" title="Tambah / Tukar Foto Profil" aria-label="Tambah atau tukar foto profil">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
                   <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
                   <circle cx="12" cy="13" r="4"></circle>
                 </svg>
@@ -1330,12 +1335,12 @@
                 <h3 class="profile-user-name" id="profileUserName">Pengguna</h3>
                 <span class="profile-verified-badge" title="Disahkan">✓ Aktif</span>
               </div>
-              <p class="profile-user-email" id="profileUserEmail">pesakit.demo@gmail.com</p>
+              <p class="profile-user-email" id="profileUserEmail">-</p>
               <div class="profile-role-tag" id="profileRoleTag">
                 <span class="profile-live-dot"></span>
                 <span id="profileRoleLabel">Pengguna Awam / Waris Pesakit</span>
               </div>
-              <div class="profile-phone-line" id="profileUserPhone">📞 —</div>
+              <div class="profile-phone-line" id="profileUserPhone">📞 -</div>
             </div>
           </div>
 
@@ -1359,7 +1364,7 @@
 
           <!-- 3. SECTION: TETAPAN KATA LALUAN (CHANGE PASSWORD) -->
           <div class="profile-section-card">
-            <div class="profile-section-header clickable" id="toggleChangePasswordBtn">
+            <button type="button" class="profile-section-header clickable" id="toggleChangePasswordBtn" aria-expanded="false" aria-controls="formChangePassword">
               <div class="ps-title-group">
                 <span class="ps-icon">🔒</span>
                 <div>
@@ -1368,27 +1373,27 @@
                 </div>
               </div>
               <span class="ps-arrow-icon" id="arrowChangePass">▾</span>
-            </div>
+            </button>
 
             <form id="formChangePassword" class="profile-form-body" style="display:none;">
               <div class="profile-input-group">
-                <label>Kata laluan semasa</label>
+                <label for="inputCurrentPass">Kata laluan semasa</label>
                 <div class="profile-input-wrap">
                   <input type="password" id="inputCurrentPass" placeholder="Masukkan kata laluan semasa" required>
-                  <button type="button" class="btn-pwd-eye" data-toggle="inputCurrentPass">👁️</button>
+                  <button type="button" class="btn-pwd-eye" data-toggle="inputCurrentPass" aria-label="Tunjuk kata laluan semasa">👁️</button>
                 </div>
               </div>
 
               <div class="profile-input-group">
-                <label>Kata laluan baharu</label>
+                <label for="inputNewPass">Kata laluan baharu</label>
                 <div class="profile-input-wrap">
                   <input type="password" id="inputNewPass" placeholder="Minimum 8 aksara" required minlength="8">
-                  <button type="button" class="btn-pwd-eye" data-toggle="inputNewPass">👁️</button>
+                  <button type="button" class="btn-pwd-eye" data-toggle="inputNewPass" aria-label="Tunjuk kata laluan baharu">👁️</button>
                 </div>
               </div>
 
               <div class="profile-input-group">
-                <label>Sahkan kata laluan baharu</label>
+                <label for="inputConfirmPass">Sahkan kata laluan baharu</label>
                 <div class="profile-input-wrap">
                   <input type="password" id="inputConfirmPass" placeholder="Ulangi kata laluan baharu" required minlength="8">
                 </div>
@@ -1503,7 +1508,7 @@
        ============================================================= -->
   <div class="modal-overlay" id="invoiceModal">
     <div class="modal-card">
-      <button class="modal-close-btn" id="closeInvoiceModalBtn">&times;</button>
+      <button type="button" class="modal-close-btn" id="closeInvoiceModalBtn" aria-label="Tutup">&times;</button>
       
       <div class="printable-invoice-box rcpt" id="printableInvoice">
         <div class="rcpt-head">
@@ -1523,11 +1528,11 @@
         <div class="rcpt-clinical" id="invClinicalSection">
           <div class="rcpt-clinical-title">Maklumat Mobiliti &amp; Kesihatan Pesakit</div>
           <div class="rcpt-clinical-grid">
-            <div><span class="rcpt-k">Mobiliti</span><span class="rcpt-v" id="invPatientMobility">—</span></div>
-            <div><span class="rcpt-k">Penyakit Kronik</span><span class="rcpt-v" id="invChronicDiseases">—</span></div>
+            <div><span class="rcpt-k">Mobiliti</span><span class="rcpt-v" id="invPatientMobility">-</span></div>
+            <div><span class="rcpt-k">Penyakit Kronik</span><span class="rcpt-v" id="invChronicDiseases">-</span></div>
             <div id="invSpecificDiseaseRow" style="grid-column: 1 / -1; display: none;">
               <span class="rcpt-k">Penyakit / Keadaan Khusus</span>
-              <span class="rcpt-v" id="invSpecificDisease">—</span>
+              <span class="rcpt-v" id="invSpecificDisease">-</span>
             </div>
           </div>
         </div>
@@ -1595,7 +1600,7 @@
        ============================================================= -->
   <div class="modal-overlay" id="locationPickerModal">
     <div class="modal-card">
-      <button class="modal-close-btn" id="closeLocationModalBtn">&times;</button>
+      <button type="button" class="modal-close-btn" id="closeLocationModalBtn" aria-label="Tutup">&times;</button>
       <h3 style="font-family: var(--font-heading); font-size: 1.15rem; font-weight: 800; color: var(--text-heading); margin-bottom: 12px;" id="locationModalTitle">
         Pilih Lokasi
       </h3>
@@ -1611,7 +1616,7 @@
        ============================================================= -->
   <div class="modal-overlay" id="sosModal">
     <div class="modal-card" style="max-width: 440px; border-color: var(--amc-red-border);">
-      <button class="modal-close-btn" id="closeSosModalBtn">&times;</button>
+      <button type="button" class="modal-close-btn" id="closeSosModalBtn" aria-label="Tutup">&times;</button>
       <div style="text-align: center; margin-bottom: 14px;">
         <span style="font-size: 2.5rem;">🚨</span>
         <h2 style="font-family: var(--font-heading); color: var(--amc-red); font-size: 1.3rem; font-weight: 800; margin-top: 4px;">
@@ -1638,7 +1643,7 @@
        ============================================================= -->
   <div class="modal-overlay" id="supabaseModal">
     <div class="modal-card">
-      <button class="modal-close-btn" id="closeSupabaseModalBtn">&times;</button>
+      <button type="button" class="modal-close-btn" id="closeSupabaseModalBtn" aria-label="Tutup">&times;</button>
       <h3 style="font-family: var(--font-heading); font-size: 1.15rem; font-weight: 800; color: var(--text-heading); margin-bottom: 6px;">
         ⚡ Pangkalan Data Supabase
       </h3>
@@ -1648,19 +1653,19 @@
 
       <div style="display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px;">
         <div>
-          <label style="font-size: 0.72rem; font-weight: 700; color: var(--text-muted); text-transform: uppercase;">Project URL</label>
+          <label for="supabaseUrlInput" style="font-size: 0.72rem; font-weight: 700; color: var(--text-muted); text-transform: uppercase;">Project URL</label>
           <input type="url" id="supabaseUrlInput" class="search-bar-box" style="width: 100%; margin-top: 4px;" placeholder="https://xyz.supabase.co">
         </div>
         <div>
-          <label style="font-size: 0.72rem; font-weight: 700; color: var(--text-muted); text-transform: uppercase;">Anon Public Key</label>
+          <label for="supabaseKeyInput" style="font-size: 0.72rem; font-weight: 700; color: var(--text-muted); text-transform: uppercase;">Anon Public Key</label>
           <input type="password" id="supabaseKeyInput" class="search-bar-box" style="width: 100%; margin-top: 4px;" placeholder="eyJhbGci...">
         </div>
         <div id="supabaseTestResult" style="display: none; padding: 8px 12px; border-radius: 8px; font-size: 0.75rem;"></div>
       </div>
 
       <div style="display: flex; gap: 8px; justify-content: flex-end;">
-        <button class="btn-nav-prev" id="testSupabaseBtn">Uji Sambungan</button>
-        <button class="primary-action-btn" id="saveSupabaseBtn" style="width: auto; padding: 8px 18px;">Simpan</button>
+        <button type="button" class="btn-nav-prev" id="testSupabaseBtn">Uji Sambungan</button>
+        <button type="button" class="primary-action-btn" id="saveSupabaseBtn" style="width: auto; padding: 8px 18px;">Simpan</button>
       </div>
     </div>
   </div>
@@ -1670,7 +1675,7 @@
        ============================================================= -->
   <div class="modal-overlay" id="mobileAuthModal">
     <div class="modal-card" style="max-width: 420px;">
-      <button class="modal-close-btn" id="closeMobileAuthModalBtn">&times;</button>
+      <button type="button" class="modal-close-btn" id="closeMobileAuthModalBtn" aria-label="Tutup">&times;</button>
 
       <!-- Logged Out View -->
       <div id="mobileAuthFormContainer">
@@ -1695,11 +1700,11 @@
           <!-- Register fields only -->
           <div id="mobileRegisterFields" style="display: none; flex-direction: column; gap: 10px; margin-bottom: 10px;">
             <div>
-              <label style="font-size: 0.72rem; font-weight: 700; color: var(--text-muted); text-transform: uppercase;">Nama Penuh</label>
-              <input type="text" id="mobileAuthNameInput" class="search-bar-box" style="width: 100%; margin-top: 4px;" placeholder="Cth: Abe Di / Syalihan">
+              <label for="mobileAuthNameInput" style="font-size: 0.72rem; font-weight: 700; color: var(--text-muted); text-transform: uppercase;">Nama Penuh</label>
+              <input type="text" id="mobileAuthNameInput" class="search-bar-box" style="width: 100%; margin-top: 4px;" placeholder="Nama penuh anda">
             </div>
             <div>
-              <label style="font-size: 0.72rem; font-weight: 700; color: var(--text-muted); text-transform: uppercase;">Peranan</label>
+              <label for="mobileAuthRoleInput" style="font-size: 0.72rem; font-weight: 700; color: var(--text-muted); text-transform: uppercase;">Peranan</label>
               <select id="mobileAuthRoleInput" class="search-bar-box" style="width: 100%; margin-top: 4px;">
                 <option value="driver">Pemandu / Krew EMT Bertugas</option>
                 <option value="paramedic">Penolong Pegawai Perubatan (M.A)</option>
@@ -1711,11 +1716,11 @@
           <!-- Common fields -->
           <div style="display: flex; flex-direction: column; gap: 10px; margin-bottom: 12px;">
             <div>
-              <label style="font-size: 0.72rem; font-weight: 700; color: var(--text-muted); text-transform: uppercase;">Alamat Emel</label>
+              <label for="mobileAuthEmailInput" style="font-size: 0.72rem; font-weight: 700; color: var(--text-muted); text-transform: uppercase;">Alamat Emel</label>
               <input type="email" id="mobileAuthEmailInput" class="search-bar-box" style="width: 100%; margin-top: 4px;" placeholder="pemandu@alfarhain.my" required>
             </div>
             <div>
-              <label style="font-size: 0.72rem; font-weight: 700; color: var(--text-muted); text-transform: uppercase;">Kata Laluan</label>
+              <label for="mobileAuthPasswordInput" style="font-size: 0.72rem; font-weight: 700; color: var(--text-muted); text-transform: uppercase;">Kata Laluan</label>
               <input type="password" id="mobileAuthPasswordInput" class="search-bar-box" style="width: 100%; margin-top: 4px;" placeholder="Minimum 6 aksara" required minlength="6">
             </div>
             <div id="mobileAuthStatusMsg" style="display: none; padding: 8px 12px; border-radius: 8px; font-size: 0.74rem;"></div>
@@ -1773,7 +1778,7 @@
        ============================================================== -->
   <div class="modal-overlay" id="bookingConfirmationModal">
     <div class="modal-card" style="max-width:390px; text-align:center; padding:24px 20px; border-radius:var(--radius-xl); box-shadow:0 25px 60px rgba(0,0,0,0.35);">
-      <button class="modal-close-btn" onclick="document.getElementById('bookingConfirmationModal').classList.remove('show'); document.getElementById('bookingConfirmationModal').style.display='none';">&times;</button>
+      <button type="button" class="modal-close-btn" aria-label="Tutup" onclick="document.getElementById('bookingConfirmationModal').classList.remove('show'); document.getElementById('bookingConfirmationModal').style.display='none';">&times;</button>
       <div style="font-size:3rem; margin-bottom:8px;">🚑</div>
       <span class="badge-status-pill amber" style="display:inline-block; margin-bottom:8px; font-weight:800; font-size:0.75rem;">
         ⏳ Menunggu kelulusan
@@ -1813,6 +1818,17 @@
       <div id="custDetailModalContent">
         <!-- Populated dynamically via customerBookingModule.js -->
       </div>
+    </div>
+  </div>
+
+  <!-- ==============================================================
+       MODAL: TERMA PENGGUNAAN & DASAR PRIVASI
+       ============================================================== -->
+  <div class="modal-overlay" id="legalInfoModal" role="dialog" aria-modal="true" aria-labelledby="legalInfoModalTitle">
+    <div class="modal-card" style="max-width:460px; width:92%; max-height:85vh; overflow-y:auto; padding:22px; text-align:left;">
+      <button type="button" class="modal-close-btn" id="closeLegalModalBtn" aria-label="Tutup">&times;</button>
+      <h3 id="legalInfoModalTitle" style="font-family:var(--font-heading); font-size:1.15rem; font-weight:800; color:var(--text-heading); margin-bottom:10px; padding-right:40px;">Terma Penggunaan</h3>
+      <div id="legalInfoModalBody" style="font-size:0.84rem; color:var(--text-sub); line-height:1.6;"></div>
     </div>
   </div>
 

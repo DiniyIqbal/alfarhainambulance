@@ -114,7 +114,7 @@
 
         <!-- Ultra-HD 2058x1351 Super-Sampled & Sharpened Ambulance Artwork -->
         <div class="portal-hero-ambulance-stage">
-          <img src="/portal_ambulance_hd.png" alt="Al-Farhain AMC Ambulans Toyota Hiace 24 Jam" class="auth-hero-van-hd" width="2058" height="1351" decoding="async">
+          <img src="/portal_ambulance_hd.png" alt="Al-Farhain AMC Ambulans Toyota Hiace 24 Jam" class="auth-hero-van-hd" width="2058" height="1351" fetchpriority="high" decoding="async">
         </div>
       </div>
 
@@ -181,11 +181,11 @@
 
               <!-- Checkbox & Forgot Password -->
               <div class="auth-options-row">
-                <label class="auth-remember-check">
+                <label class="auth-remember-check" for="gateRememberMe">
                   <input type="checkbox" id="gateRememberMe">
                   <span>Ingat saya</span>
                 </label>
-                <a href="#" class="auth-forgot-link" onclick="alert('Sila hubungi Pegawai Teknikal / HQ Kok Lanas (013-914 7606) untuk penetapan semula kata laluan.'); return false;">Lupa kata laluan?</a>
+                <button type="button" class="auth-forgot-link" id="btnForgotPortalPassword">Lupa kata laluan?</button>
               </div>
 
               <!-- Status Message -->
@@ -235,14 +235,10 @@
 
         </div>
 
-        <!-- Bottom Footer Bar (Copyright & Language Switcher) -->
+        <!-- Bottom Footer Bar -->
         <div class="auth-bottom-meta-bar">
           <span>&copy; 2026 Al-Farhain Medical Centre</span>
-          <div class="auth-lang-switch">
-            <span class="lang-active">BM</span>
-            <span class="lang-sep">|</span>
-            <span class="lang-inactive">EN</span>
-          </div>
+          <span class="auth-lang-label">Bahasa Melayu</span>
         </div>
       </div>
 
@@ -253,16 +249,17 @@
        MAIN PORTAL APP SHELL (LOCKED/UNLOCKED BY AUTHENTICATION GATE)
        ========================================================================= -->
   <div class="portal-app-shell gate-locked" id="portalAppShell">
+    <div class="portal-sidebar-backdrop" id="portalSidebarBackdrop" hidden></div>
 
     <!-- =======================================================================
          1. LEFT ENTERPRISE SIDEBAR
          ======================================================================= -->
-    <aside class="portal-sidebar" id="portalSidebar">
+    <aside class="portal-sidebar" id="portalSidebar" aria-label="Navigasi utama portal">
       
       <!-- Brand Logo Header -->
       <div class="sidebar-header-box">
         <div class="sidebar-logo-card">
-          <img src="/al-farhain-logo.png" alt="Al-Farhain" class="sidebar-logo-img">
+          <img src="/al-farhain-logo.png" alt="Al-Farhain" class="sidebar-logo-img" width="180" height="44">
         </div>
         <div class="sidebar-tag-amc">PORTAL OPERASI AMC</div>
       </div>
@@ -301,32 +298,43 @@
       <!-- Topbar Header -->
       <header class="portal-topbar">
         <div class="topbar-left-meta">
+          <button type="button" class="portal-mobile-menu-btn" id="btnMobileSidebarToggle" aria-label="Buka menu navigasi" aria-expanded="false" aria-controls="portalSidebar">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+              <line x1="3" y1="6" x2="21" y2="6"></line>
+              <line x1="3" y1="12" x2="21" y2="12"></line>
+              <line x1="3" y1="18" x2="21" y2="18"></line>
+            </svg>
+            <span>Menu</span>
+          </button>
           <nav class="topbar-subnav" id="portalSubnav" aria-label="Bahagian" hidden></nav>
         </div>
 
         <div class="topbar-right-controls">
           <!-- Universal Search Input -->
           <div class="topbar-search-wrapper">
-            <span class="search-input-icon">
+            <span class="search-input-icon" aria-hidden="true">
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="#526966" stroke-width="2">
                 <circle cx="11" cy="11" r="8"></circle>
                 <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
               </svg>
             </span>
-            <input type="text" id="portalGlobalSearchInput" class="topbar-search-field" placeholder="Cari trip atau ambulans...">
+            <input type="text" id="portalGlobalSearchInput" class="topbar-search-field" aria-label="Cari trip atau ambulans" placeholder="Cari trip atau ambulans...">
           </div>
 
-          <!-- Notification Bell with Red Badge -->
-          <button class="topbar-bell-btn" id="portalNotificationBtn" title="Pemberitahuan Sistem">
-            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#526966" stroke-width="2">
-              <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
-              <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
-            </svg>
-            <span class="bell-badge-count">2</span>
-          </button>
+          <!-- Notification Bell with Live Pending Badge -->
+          <div class="topbar-notif-wrap">
+            <button type="button" class="topbar-bell-btn" id="portalNotificationBtn" title="Pemberitahuan Sistem" aria-label="Pemberitahuan sistem" aria-expanded="false" aria-controls="portalNotifPopover">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#526966" stroke-width="2" aria-hidden="true">
+                <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
+                <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+              </svg>
+              <span class="bell-badge-count" id="portalBellBadgeCount" hidden>0</span>
+            </button>
+            <div class="portal-notif-popover" id="portalNotifPopover" role="region" aria-label="Senarai pemberitahuan" hidden></div>
+          </div>
 
           <!-- User Circle Avatar -->
-          <button class="topbar-avatar-pill" id="portalAuthBtn" title="Profil Pegawai">
+          <button type="button" class="topbar-avatar-pill" id="portalAuthBtn" title="Profil Pegawai" aria-label="Profil pegawai">
             <span class="avatar-pill-circle" id="topbarUserAvatar">PO</span>
           </button>
         </div>
@@ -351,11 +359,11 @@
           </div>
 
           <!-- Settings Tab Navigation -->
-          <div class="settings-tabs-bar">
-            <button class="set-tab-btn active" data-tab="umum">Umum</button>
-            <button class="set-tab-btn" data-tab="notifikasi">Notifikasi</button>
-            <button class="set-tab-btn" data-tab="pengguna">Pengguna &amp; Peranan</button>
-            <button class="set-tab-btn" data-tab="log">Log Aktiviti</button>
+          <div class="settings-tabs-bar" id="settingsTabsBar" role="tablist" aria-label="Bahagian tetapan">
+            <button type="button" class="set-tab-btn active" role="tab" aria-selected="true" data-tab="umum">Umum</button>
+            <button type="button" class="set-tab-btn" role="tab" aria-selected="false" data-tab="notifikasi">Notifikasi</button>
+            <button type="button" class="set-tab-btn" role="tab" aria-selected="false" data-tab="pengguna">Pengguna &amp; Peranan</button>
+            <button type="button" class="set-tab-btn" role="tab" aria-selected="false" data-tab="log">Log Aktiviti</button>
           </div>
 
           <!-- Settings Grid: Left 2/3, Right 1/3 -->
@@ -365,27 +373,27 @@
             <div class="settings-left-col">
               
               <!-- Card 1: Profil Organisasi -->
-              <div class="portal-card">
+              <div class="portal-card" data-settings-section="umum">
                 <h3 class="card-heading">Profil Organisasi</h3>
                 <p class="card-subheading">Maklumat asas paparan dalam portal operasi.</p>
 
                 <div class="org-profile-fields-grid">
                   <!-- Logo / Identiti -->
                   <div class="form-group-block">
-                    <label class="form-item-label">Logo / Identiti</label>
+                    <span class="form-item-label">Logo / Identiti</span>
                     <div class="logo-preview-card">
-                      <img src="/al-farhain-logo.png" alt="Al-Farhain" class="preview-logo-img">
+                      <img src="/al-farhain-logo.png" alt="Al-Farhain" class="preview-logo-img" width="160" height="48">
                     </div>
                   </div>
 
                   <!-- Nama Organisasi & Cawangan Utama -->
                   <div class="form-row-pair">
                     <div class="form-group-block">
-                      <label class="form-item-label">Nama Organisasi</label>
+                      <label class="form-item-label" for="cfgOrgName">Nama Organisasi</label>
                       <input type="text" class="form-input-element" id="cfgOrgName" value="Al-Farhain AMC">
                     </div>
                     <div class="form-group-block">
-                      <label class="form-item-label">Cawangan Utama (Default)</label>
+                      <label class="form-item-label" for="cfgDefaultBranch">Cawangan Utama (Default)</label>
                       <div class="select-wrapper-custom">
                         <select class="form-select-element" id="cfgDefaultBranch">
                           <option value="kok_lanas" selected>Kok Lanas HQ</option>
@@ -399,7 +407,7 @@
                   <!-- Bahasa & Zon Waktu -->
                   <div class="form-row-pair">
                     <div class="form-group-block">
-                      <label class="form-item-label">Bahasa Antaramuka</label>
+                      <label class="form-item-label" for="cfgLanguage">Bahasa Antaramuka</label>
                       <div class="select-wrapper-custom">
                         <select class="form-select-element" id="cfgLanguage">
                           <option value="ms" selected>Bahasa Melayu</option>
@@ -408,7 +416,7 @@
                       </div>
                     </div>
                     <div class="form-group-block">
-                      <label class="form-item-label">Zon Waktu</label>
+                      <label class="form-item-label" for="cfgTimezone">Zon Waktu</label>
                       <div class="select-wrapper-custom">
                         <select class="form-select-element" id="cfgTimezone">
                           <option value="Asia/Kuala_Lumpur" selected>Asia/Kuala_Lumpur</option>
@@ -421,13 +429,13 @@
               </div>
 
               <!-- Card 2: Paparan (Theme & Animation) -->
-              <div class="portal-card">
+              <div class="portal-card" data-settings-section="umum">
                 <h3 class="card-heading">Paparan</h3>
                 <p class="card-subheading">Pilih tema paparan dan tetapan visual.</p>
 
                 <div class="appearance-controls-grid">
                   <!-- Radio Card: Terang (Light) -->
-                  <label class="theme-picker-card active" id="themePickerLight">
+                  <button type="button" class="theme-picker-card active" id="themePickerLight" aria-pressed="true">
                     <div class="theme-card-top">
                       <div class="custom-radio-circle checked"></div>
                       <div class="theme-name-group">
@@ -435,7 +443,7 @@
                         <span class="theme-desc">Tema cerah untuk kegunaan harian.</span>
                       </div>
                     </div>
-                    <div class="theme-preview-box light-preview">
+                    <div class="theme-preview-box light-preview" aria-hidden="true">
                       <div class="prev-sidebar"></div>
                       <div class="prev-body">
                         <div class="prev-bar"></div>
@@ -446,10 +454,10 @@
                         </div>
                       </div>
                     </div>
-                  </label>
+                  </button>
 
                   <!-- Radio Card: Gelap (Dark) -->
-                  <label class="theme-picker-card" id="themePickerDark">
+                  <button type="button" class="theme-picker-card" id="themePickerDark" aria-pressed="false">
                     <div class="theme-card-top">
                       <div class="custom-radio-circle"></div>
                       <div class="theme-name-group">
@@ -457,7 +465,7 @@
                         <span class="theme-desc">Tema gelap untuk persekitaran malap.</span>
                       </div>
                     </div>
-                    <div class="theme-preview-box dark-preview">
+                    <div class="theme-preview-box dark-preview" aria-hidden="true">
                       <div class="prev-sidebar-dark"></div>
                       <div class="prev-body-dark">
                         <div class="prev-bar-dark"></div>
@@ -468,7 +476,7 @@
                         </div>
                       </div>
                     </div>
-                  </label>
+                  </button>
 
                   <!-- Toggle: Kurangkan Animasi -->
                   <div class="animation-switch-box">
@@ -476,7 +484,7 @@
                       <span class="anim-title">Kurangkan animasi</span>
                       <span class="anim-sub">Mengurangkan kesan animasi dalam antara muka untuk pengalaman yang lebih ringkas.</span>
                     </div>
-                    <label class="switch-toggle-btn">
+                    <label class="switch-toggle-btn" for="cfgReduceMotion" aria-label="Kurangkan animasi">
                       <input type="checkbox" id="cfgReduceMotion">
                       <span class="slider-round"></span>
                     </label>
@@ -485,14 +493,14 @@
               </div>
 
               <!-- Card 3: Notifikasi Operasi -->
-              <div class="portal-card">
+              <div class="portal-card" data-settings-section="notifikasi">
                 <h3 class="card-heading">Notifikasi Operasi</h3>
                 <p class="card-subheading">Pilih jenis pemberitahuan yang ingin diterima dalam portal.</p>
 
                 <div class="notif-toggles-list">
                   <!-- Toggle 1: Trip Baharu -->
                   <div class="notif-row-item">
-                    <div class="notif-icon-circle">
+                    <div class="notif-icon-circle" aria-hidden="true">
                       <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#007D77" stroke-width="2">
                         <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
                         <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
@@ -502,7 +510,7 @@
                       <span class="notif-item-title">Trip baharu</span>
                       <span class="notif-item-desc">Terima notifikasi apabila trip baharu ditugaskan.</span>
                     </div>
-                    <label class="switch-toggle-btn">
+                    <label class="switch-toggle-btn" for="cfgNotifNewTrip" aria-label="Notifikasi trip baharu">
                       <input type="checkbox" id="cfgNotifNewTrip" checked>
                       <span class="slider-round"></span>
                     </label>
@@ -510,7 +518,7 @@
 
                   <!-- Toggle 2: Perubahan Status Misi -->
                   <div class="notif-row-item">
-                    <div class="notif-icon-circle">
+                    <div class="notif-icon-circle" aria-hidden="true">
                       <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#007D77" stroke-width="2">
                         <circle cx="6" cy="18" r="3"></circle>
                         <circle cx="18" cy="6" r="3"></circle>
@@ -521,7 +529,7 @@
                       <span class="notif-item-title">Perubahan status misi</span>
                       <span class="notif-item-desc">Terima notifikasi apabila status misi dikemas kini.</span>
                     </div>
-                    <label class="switch-toggle-btn">
+                    <label class="switch-toggle-btn" for="cfgNotifStatusChange" aria-label="Notifikasi perubahan status misi">
                       <input type="checkbox" id="cfgNotifStatusChange" checked>
                       <span class="slider-round"></span>
                     </label>
@@ -529,7 +537,7 @@
 
                   <!-- Toggle 3: Peringatan Invois -->
                   <div class="notif-row-item">
-                    <div class="notif-icon-circle">
+                    <div class="notif-icon-circle" aria-hidden="true">
                       <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#007D77" stroke-width="2">
                         <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
                         <polyline points="14 2 14 8 20 8"></polyline>
@@ -541,11 +549,35 @@
                       <span class="notif-item-title">Peringatan invois</span>
                       <span class="notif-item-desc">Terima peringatan untuk invois yang hampir tamat tempoh.</span>
                     </div>
-                    <label class="switch-toggle-btn">
+                    <label class="switch-toggle-btn" for="cfgNotifInvoice" aria-label="Notifikasi peringatan invois">
                       <input type="checkbox" id="cfgNotifInvoice" checked>
                       <span class="slider-round"></span>
                     </label>
                   </div>
+                </div>
+              </div>
+
+              <!-- Card 4: Pengguna & Peranan (Settings Tab) -->
+              <div class="portal-card" data-settings-section="pengguna" hidden>
+                <h3 class="card-heading">Pengguna &amp; Peranan Aktif</h3>
+                <p class="card-subheading">Ringkasan akaun pegawai yang sedang bertugas dan akses pengurusan krew.</p>
+                <div class="settings-role-summary" id="settingsRoleSummaryBox">
+                  <div class="settings-role-row"><span>Nama Pegawai</span><strong id="cfgRoleName">-</strong></div>
+                  <div class="settings-role-row"><span>Peranan</span><strong id="cfgRoleTitle">-</strong></div>
+                  <div class="settings-role-row"><span>Cawangan</span><strong id="cfgRoleBranch">-</strong></div>
+                </div>
+                <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px;">
+                  <button type="button" class="btn-draft-action" id="btnSettingsGoDrivers">Urus Pemandu &amp; Staf</button>
+                  <button type="button" class="btn-draft-action" id="btnSettingsGoPartners">Urus Rakan Ambulans</button>
+                </div>
+              </div>
+
+              <!-- Card 5: Log Aktiviti (Settings Tab) -->
+              <div class="portal-card" data-settings-section="log" hidden>
+                <h3 class="card-heading">Log Aktiviti Portal</h3>
+                <p class="card-subheading">Rekod tindakan operasi terkini daripada sesi dan senarai tempahan.</p>
+                <div id="settingsActivityLogList" class="settings-activity-log">
+                  <p class="card-subheading">Tiada aktiviti direkodkan buat masa ini.</p>
                 </div>
               </div>
 
@@ -725,9 +757,9 @@
                 <!-- Branch & Timing Row -->
                 <div class="dispatch-timing-row">
                   <div class="form-group-block">
-                    <label class="form-item-label">Cawangan bertugas</label>
+                    <label class="form-item-label" for="dispatchCawanganBertugas">Cawangan bertugas</label>
                     <div class="input-with-icon-wrap">
-                      <span class="inner-icon">
+                      <span class="inner-icon" aria-hidden="true">
                         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="#007D77" stroke-width="2">
                           <path d="M3 21h18M5 21V7l8-4v18M19 21V11l-6-4"></path>
                         </svg>
@@ -740,9 +772,9 @@
                   </div>
 
                   <div class="form-group-block">
-                    <label class="form-item-label">Tarikh bertolak</label>
+                    <label class="form-item-label" for="dispatchTarikh">Tarikh bertolak</label>
                     <div class="input-with-icon-wrap">
-                      <span class="inner-icon">
+                      <span class="inner-icon" aria-hidden="true">
                         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="#007D77" stroke-width="2">
                           <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
                           <line x1="16" y1="2" x2="16" y2="6"></line>
@@ -750,20 +782,20 @@
                           <line x1="3" y1="10" x2="21" y2="10"></line>
                         </svg>
                       </span>
-                      <input type="text" class="form-input-element icon-padded" id="dispatchTarikh" value="">
+                      <input type="date" class="form-input-element icon-padded" id="dispatchTarikh" value="">
                     </div>
                   </div>
 
                   <div class="form-group-block">
-                    <label class="form-item-label">Masa bertolak</label>
+                    <label class="form-item-label" for="dispatchMasa">Masa bertolak</label>
                     <div class="input-with-icon-wrap">
-                      <span class="inner-icon">
+                      <span class="inner-icon" aria-hidden="true">
                         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="#007D77" stroke-width="2">
                           <circle cx="12" cy="12" r="10"></circle>
                           <polyline points="12 6 12 12 16 14"></polyline>
                         </svg>
                       </span>
-                      <input type="text" class="form-input-element icon-padded" id="dispatchMasa" value="">
+                      <input type="time" class="form-input-element icon-padded" id="dispatchMasa" value="">
                     </div>
                   </div>
                 </div>
@@ -774,51 +806,51 @@
                   <div class="stop-item-card">
                     <div class="stop-marker-num">1</div>
                     <div class="stop-tag-pill">Pangkalan (Mula)</div>
-                    <div class="stop-icon-box">
+                    <div class="stop-icon-box" aria-hidden="true">
                       <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="#007D77" stroke-width="2.5">
                         <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
                         <circle cx="12" cy="10" r="3"></circle>
                       </svg>
                     </div>
                     <div class="stop-details">
-                      <div class="stop-name">Kok Lanas HQ</div>
-                      <div class="stop-address">Kok Lanas, 16450 Kota Bharu, Kelantan</div>
+                      <div class="stop-name" id="dispatchStop1Name">Kok Lanas HQ</div>
+                      <div class="stop-address" id="dispatchStop1Addr">Kok Lanas, 16450 Kota Bharu, Kelantan</div>
                     </div>
-                    <button type="button" class="stop-remove-btn" title="Padam Lokasi">&times;</button>
+                    <button type="button" class="stop-remove-btn" title="Padam Lokasi" aria-label="Kosongkan lokasi pangkalan">&times;</button>
                   </div>
 
                   <!-- Stop 2: Lokasi Pengambilan -->
                   <div class="stop-item-card">
                     <div class="stop-marker-num">2</div>
                     <div class="stop-tag-pill">Lokasi pengambilan</div>
-                    <div class="stop-icon-box">
+                    <div class="stop-icon-box" aria-hidden="true">
                       <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="#007D77" stroke-width="2.5">
                         <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
                         <circle cx="12" cy="10" r="3"></circle>
                       </svg>
                     </div>
                     <div class="stop-details">
-                      <div class="stop-name">Bandar Kota Bharu</div>
-                      <div class="stop-address">Kota Bharu, 15000 Kota Bharu, Kelantan</div>
+                      <div class="stop-name" id="dispatchStop2Name">Belum ditetapkan</div>
+                      <div class="stop-address" id="dispatchStop2Addr">Pilih atau masukkan alamat pengambilan</div>
                     </div>
-                    <button type="button" class="stop-remove-btn" title="Padam Lokasi">&times;</button>
+                    <button type="button" class="stop-remove-btn" title="Padam Lokasi" aria-label="Kosongkan lokasi pengambilan">&times;</button>
                   </div>
 
                   <!-- Stop 3: Destinasi -->
                   <div class="stop-item-card">
                     <div class="stop-marker-num">3</div>
                     <div class="stop-tag-pill">Destinasi</div>
-                    <div class="stop-icon-box">
+                    <div class="stop-icon-box" aria-hidden="true">
                       <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="#007D77" stroke-width="2.5">
                         <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
                         <circle cx="12" cy="10" r="3"></circle>
                       </svg>
                     </div>
                     <div class="stop-details">
-                      <div class="stop-name">Hospital Raja Perempuan Zainab II</div>
-                      <div class="stop-address">Tanjung Lumpur, 16150 Kota Bharu, Kelantan</div>
+                      <div class="stop-name" id="dispatchStop3Name">Belum ditetapkan</div>
+                      <div class="stop-address" id="dispatchStop3Addr">Pilih hospital atau lokasi destinasi</div>
                     </div>
-                    <button type="button" class="stop-remove-btn" title="Padam Lokasi">&times;</button>
+                    <button type="button" class="stop-remove-btn" title="Padam Lokasi" aria-label="Kosongkan lokasi destinasi">&times;</button>
                   </div>
                 </div>
 
@@ -835,15 +867,15 @@
                       <div class="map-waypoints-legend">
                         <div class="legend-point">
                           <span class="legend-dot green"></span>
-                          <span>Kok Lanas HQ (Pangkalan)</span>
+                          <span>Pangkalan</span>
                         </div>
                         <div class="legend-point">
                           <span class="legend-dot cyan"></span>
-                          <span>Bandar Kota Bharu (Pengambilan)</span>
+                          <span>Pengambilan</span>
                         </div>
                         <div class="legend-point">
                           <span class="legend-dot navy"></span>
-                          <span>Hospital Raja Perempuan Zainab II (Destinasi)</span>
+                          <span>Destinasi</span>
                         </div>
                       </div>
                     </div>
@@ -853,23 +885,31 @@
                   <div class="distance-summary-panel">
                     <div class="dist-panel-head">
                       <span class="dist-panel-title">Jarak Perjalanan</span>
-                      <a href="#" class="dist-edit-link" onclick="alert('Ubah jarak manual'); return false;">Edit</a>
+                      <button type="button" class="dist-edit-link" id="btnEditDispatchDistance">Ubah</button>
+                    </div>
+
+                    <div id="dispatchManualDistanceWrap" hidden style="margin-bottom:10px;">
+                      <label class="form-item-label" for="dispatchManualDistanceInput">Jarak manual (km)</label>
+                      <div style="display:flex;gap:6px;margin-top:4px;">
+                        <input type="number" id="dispatchManualDistanceInput" class="form-input-element" step="0.1" min="0" placeholder="Cth: 26.5">
+                        <button type="button" class="btn-draft-action" id="btnApplyDispatchDistance">Guna</button>
+                      </div>
                     </div>
 
                     <div class="dist-calc-rows">
                       <div class="dist-row">
                         <span class="dist-label">Jarak pilihan laluan</span>
-                        <span class="dist-val" id="dispDistDirect">25.2 km</span>
+                        <span class="dist-val" id="dispDistDirect">-</span>
                       </div>
                       <div class="dist-row">
                         <span class="dist-label">Jarak tambahan</span>
-                        <span class="dist-val" id="dispDistExtra">+1.1 km</span>
+                        <span class="dist-val" id="dispDistExtra">-</span>
                       </div>
                     </div>
 
                     <div class="dist-total-block">
                       <span class="dist-total-label">Jumlah jarak</span>
-                      <span class="dist-total-hero" id="dispDistTotal">26.3 km</span>
+                      <span class="dist-total-hero" id="dispDistTotal">0.0 km</span>
                     </div>
                   </div>
 
@@ -878,7 +918,7 @@
                 <!-- Step CTA -->
                 <button type="button" class="btn-continue-step" id="btnContinueToCategory">
                   <span>Teruskan ke Kategori</span>
-                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4">
+                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true">
                     <path d="M5 12h14M12 5l7 7-7 7"></path>
                   </svg>
                 </button>
@@ -892,41 +932,41 @@
                 
                 <div class="summary-card-head">
                   <h3 class="card-heading">Ringkasan Tugasan</h3>
-                  <span class="badge-draft-pill">Draf</span>
+                  <span class="badge-draft-pill" id="dispatchDraftBadge">Draf</span>
                 </div>
 
                 <!-- Block: Lokasi & Jadual -->
                 <div class="summary-section-block">
                   <div class="summary-block-head">
                     <span class="summary-block-title">
-                      <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="#007D77" stroke-width="2">
+                      <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="#007D77" stroke-width="2" aria-hidden="true">
                         <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
                       </svg>
                       <span>Lokasi &amp; Jadual</span>
                     </span>
-                    <a href="#" class="summary-edit-link">Edit</a>
+                    <button type="button" class="summary-edit-link" data-jump-target="dispatchCawanganBertugas">Ubah</button>
                   </div>
                   <div class="summary-waypoints-track">
                     <div class="track-node">
                       <span class="node-dot start"></span>
-                      <span>Kok Lanas HQ</span>
+                      <span id="dispatchSumStop1">Kok Lanas HQ</span>
                     </div>
                     <div class="track-node">
                       <span class="node-dot mid"></span>
-                      <span>Bandar Kota Bharu</span>
+                      <span id="dispatchSumStop2">Belum ditetapkan</span>
                     </div>
                     <div class="track-node">
                       <span class="node-dot end"></span>
-                      <span>Hospital Raja Perempuan Zainab II</span>
+                      <span id="dispatchSumStop3">Belum ditetapkan</span>
                     </div>
                   </div>
                   <div class="summary-date-time-line">
-                    <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="#526966" stroke-width="2">
+                    <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="#526966" stroke-width="2" aria-hidden="true">
                       <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
                       <line x1="16" y1="2" x2="16" y2="6"></line>
                       <line x1="8" y1="2" x2="8" y2="6"></line>
                     </svg>
-                    <span id="dispatchSummaryWhen">—</span>
+                    <span id="dispatchSummaryWhen">-</span>
                   </div>
                 </div>
 
@@ -934,14 +974,14 @@
                 <div class="summary-section-block">
                   <div class="summary-block-head">
                     <span class="summary-block-title">
-                      <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="#007D77" stroke-width="2">
+                      <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="#007D77" stroke-width="2" aria-hidden="true">
                         <rect x="2" y="7" width="15" height="11" rx="2"></rect>
                         <circle cx="6" cy="18" r="2"></circle>
                         <circle cx="13" cy="18" r="2"></circle>
                       </svg>
                       <span>Ambulans</span>
                     </span>
-                    <a href="#" class="summary-edit-link">Edit</a>
+                    <button type="button" class="summary-edit-link" data-jump-view="katalogArmadaView">Ubah</button>
                   </div>
                   <div class="ambulance-select-box-preview">
                     <div class="amb-radio-indicator"></div>
@@ -957,7 +997,7 @@
                 <div class="summary-section-block">
                   <div class="summary-block-head">
                     <span class="summary-block-title">
-                      <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="#007D77" stroke-width="2">
+                      <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="#007D77" stroke-width="2" aria-hidden="true">
                         <line x1="8" y1="6" x2="21" y2="6"></line>
                         <line x1="8" y1="12" x2="21" y2="12"></line>
                         <line x1="8" y1="18" x2="21" y2="18"></line>
@@ -967,7 +1007,7 @@
                       </svg>
                       <span>Kategori Tugasan</span>
                     </span>
-                    <a href="#" class="summary-edit-link">Edit</a>
+                    <button type="button" class="summary-edit-link" data-jump-view="perkhidmatanServisView">Ubah</button>
                   </div>
                   <div class="summary-value-txt">Kecemasan standard</div>
                 </div>
@@ -976,7 +1016,7 @@
                 <div class="summary-section-block">
                   <div class="summary-block-head">
                     <span class="summary-block-title">
-                      <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="#007D77" stroke-width="2">
+                      <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="#007D77" stroke-width="2" aria-hidden="true">
                         <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
                         <circle cx="9" cy="7" r="4"></circle>
                         <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
@@ -984,7 +1024,7 @@
                       </svg>
                       <span>Kru</span>
                     </span>
-                    <a href="#" class="summary-edit-link">Edit</a>
+                    <button type="button" class="summary-edit-link" data-jump-view="pemanduView">Ubah</button>
                   </div>
                   <div class="summary-value-txt">Kru EMT asas</div>
                 </div>
@@ -993,13 +1033,13 @@
                 <div class="summary-section-block">
                   <div class="summary-block-head">
                     <span class="summary-block-title">
-                      <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="#007D77" stroke-width="2">
+                      <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="#007D77" stroke-width="2" aria-hidden="true">
                         <rect x="2" y="7" width="20" height="14" rx="2" ry="2"></rect>
                         <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"></path>
                       </svg>
                       <span>Alatan Tambahan</span>
                     </span>
-                    <a href="#" class="summary-edit-link">Edit</a>
+                    <button type="button" class="summary-edit-link" data-jump-view="katalogArmadaView">Ubah</button>
                   </div>
                   <div class="summary-value-txt">Tiada tambahan</div>
                 </div>
@@ -1008,7 +1048,7 @@
                 <div class="summary-section-block">
                   <div class="summary-block-head">
                     <span class="summary-block-title">
-                      <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="#007D77" stroke-width="2">
+                      <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="#007D77" stroke-width="2" aria-hidden="true">
                         <rect x="2" y="4" width="20" height="16" rx="2"></rect>
                         <line x1="6" y1="12" x2="18" y2="12"></line>
                       </svg>
@@ -1019,20 +1059,20 @@
                   <div class="cost-breakdown-table">
                     <div class="cost-row">
                       <span>Kadar asas (sehingga 25 km)</span>
-                      <span>RM250.00</span>
+                      <span id="dispCostBase">RM0.00</span>
                     </div>
                     <div class="cost-row">
-                      <span>Jarak tambahan 1.3km × RM3.00</span>
-                      <span>RM3.90</span>
+                      <span id="dispCostExtraLabel">Jarak tambahan (RM3.00/km)</span>
+                      <span id="dispCostExtra">RM0.00</span>
                     </div>
                     <div class="cost-total-row">
                       <span class="cost-total-title">Anggaran Jumlah</span>
-                      <span class="cost-total-price">RM253.90</span>
+                      <span class="cost-total-price" id="dispCostTotal">RM0.00</span>
                     </div>
                   </div>
 
                   <div class="cost-alert-note">
-                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="#0EA5E9" stroke-width="2">
+                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="#0EA5E9" stroke-width="2" aria-hidden="true">
                       <circle cx="12" cy="12" r="10"></circle>
                       <line x1="12" y1="16" x2="12" y2="12"></line>
                       <line x1="12" y1="8" x2="12.01" y2="8"></line>
@@ -1045,11 +1085,11 @@
                 <div class="summary-section-block">
                   <div class="summary-block-head">
                     <span class="summary-sub-title">Armada tersedia di cawangan</span>
-                    <a href="#" class="summary-view-all-link">Lihat semua</a>
+                    <button type="button" class="summary-view-all-link" id="btnDispatchViewAllFleet">Lihat semua</button>
                   </div>
                   
                   <div class="fleet-available-card">
-                    <div class="fleet-avail-icon">
+                    <div class="fleet-avail-icon" aria-hidden="true">
                       <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#007D77" stroke-width="2">
                         <rect x="2" y="7" width="15" height="11" rx="2"></rect>
                         <circle cx="6" cy="18" r="2"></circle>
@@ -1058,12 +1098,12 @@
                       </svg>
                     </div>
                     <div class="fleet-avail-info">
-                      <div class="fleet-avail-plate">DFG 7606</div>
-                      <div class="fleet-avail-branch">Raub</div>
+                      <div class="fleet-avail-plate" id="dispatchAvailPlate">-</div>
+                      <div class="fleet-avail-branch" id="dispatchAvailBranch">Semak senarai armada</div>
                     </div>
-                    <div class="fleet-avail-status-badge">
+                    <div class="fleet-avail-status-badge" id="dispatchAvailBadge">
                       <span class="status-dot green"></span>
-                      <span>Bersedia</span>
+                      <span>Sedia</span>
                     </div>
                     <span class="amb-arrow-ico">&rsaquo;</span>
                   </div>
@@ -1110,8 +1150,8 @@
           <div class="records-kpi-quad-grid">
             
             <!-- Card 1: Menunggu Kelulusan -->
-            <div class="kpi-card-metric" id="kpiCardPending" style="cursor:pointer;" title="Klik untuk tapis: Menunggu kelulusan">
-              <div class="kpi-icon-round amber">
+            <button type="button" class="kpi-card-metric" id="kpiCardPending" title="Klik untuk tapis: Menunggu kelulusan">
+              <div class="kpi-icon-round amber" aria-hidden="true">
                 <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#D97706" stroke-width="2.2">
                   <circle cx="12" cy="12" r="10"></circle>
                   <polyline points="12 6 12 12 16 14"></polyline>
@@ -1122,11 +1162,11 @@
                 <span class="kpi-metric-hero" id="kpiCountPending">0</span>
                 <span class="kpi-metric-sub">Perlu semakan HQ</span>
               </div>
-            </div>
+            </button>
 
             <!-- Card 2: Diluluskan / Menunggu Agihan -->
-            <div class="kpi-card-metric" id="kpiCardApproved" style="cursor:pointer;" title="Klik untuk tapis: Diluluskan &amp; Dijadualkan">
-              <div class="kpi-icon-round cyan">
+            <button type="button" class="kpi-card-metric" id="kpiCardApproved" title="Klik untuk tapis: Diluluskan &amp; Dijadualkan">
+              <div class="kpi-icon-round cyan" aria-hidden="true">
                 <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#0284C7" stroke-width="2.2">
                   <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
                   <polyline points="22 4 12 14.01 9 11.01"></polyline>
@@ -1137,11 +1177,11 @@
                 <span class="kpi-metric-hero" id="kpiCountApproved">0</span>
                 <span class="kpi-metric-sub">Sedia untuk agihan</span>
               </div>
-            </div>
+            </button>
 
             <!-- Card 3: Sedang Berjalan -->
-            <div class="kpi-card-metric" id="kpiCardOngoing" style="cursor:pointer;" title="Klik untuk tapis: Sedang berjalan">
-              <div class="kpi-icon-round teal">
+            <button type="button" class="kpi-card-metric" id="kpiCardOngoing" title="Klik untuk tapis: Sedang berjalan">
+              <div class="kpi-icon-round teal" aria-hidden="true">
                 <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#0D9488" stroke-width="2.2">
                   <polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"></polygon>
                   <line x1="8" y1="2" x2="8" y2="18"></line>
@@ -1153,11 +1193,11 @@
                 <span class="kpi-metric-hero" id="kpiCountOngoing">0</span>
                 <span class="kpi-metric-sub">Ambulans dalam misi</span>
               </div>
-            </div>
+            </button>
 
             <!-- Card 4: Selesai Hari Ini -->
-            <div class="kpi-card-metric" id="kpiCardCompletedToday" style="cursor:pointer;" title="Klik untuk tapis: Selesai">
-              <div class="kpi-icon-round green">
+            <button type="button" class="kpi-card-metric" id="kpiCardCompletedToday" title="Klik untuk tapis: Selesai">
+              <div class="kpi-icon-round green" aria-hidden="true">
                 <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#10B981" stroke-width="2.2">
                   <path d="M20 6L9 17l-5-5"></path>
                 </svg>
@@ -1167,7 +1207,7 @@
                 <span class="kpi-metric-hero" id="kpiCountCompletedToday">0</span>
                 <span class="kpi-metric-sub">Tamat &amp; diserah selamat</span>
               </div>
-            </div>
+            </button>
 
           </div>
 
@@ -1428,7 +1468,7 @@
                       <circle cx="6" cy="18" r="2"></circle>
                       <circle cx="13" cy="18" r="2"></circle>
                     </svg>
-                    <span class="quad-main-val">VPQ 7606</span>
+                    <span class="quad-main-val" id="branchKlPlate">VPQ 7606</span>
                   </div>
                   <span class="quad-sub-label">Kenderaan utama</span>
                 </div>
@@ -1440,7 +1480,7 @@
                       <circle cx="8" cy="16" r="1.5"></circle>
                       <circle cx="16" cy="16" r="1.5"></circle>
                     </svg>
-                    <span class="quad-main-val">1</span>
+                    <span class="quad-main-val" id="branchKlUnits">0</span>
                   </div>
                   <span class="quad-sub-label">Jumlah unit</span>
                 </div>
@@ -1451,7 +1491,7 @@
                       <line x1="22" y1="2" x2="11" y2="13"></line>
                       <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
                     </svg>
-                    <span class="quad-main-val">1</span>
+                    <span class="quad-main-val" id="branchKlActive">0</span>
                   </div>
                   <span class="quad-sub-label">Misi aktif</span>
                 </div>
@@ -1462,7 +1502,7 @@
                       <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
                       <polyline points="22 4 12 14.01 9 11.01"></polyline>
                     </svg>
-                    <span class="quad-main-val">0</span>
+                    <span class="quad-main-val" id="branchKlStandby">0</span>
                   </div>
                   <span class="quad-sub-label">Bersedia</span>
                 </div>
@@ -1515,7 +1555,7 @@
                       <circle cx="6" cy="18" r="2"></circle>
                       <circle cx="13" cy="18" r="2"></circle>
                     </svg>
-                    <span class="quad-main-val">DFG 7606</span>
+                    <span class="quad-main-val" id="branchRaubPlate">DFG 7606</span>
                   </div>
                   <span class="quad-sub-label">Kenderaan utama</span>
                 </div>
@@ -1527,7 +1567,7 @@
                       <circle cx="8" cy="16" r="1.5"></circle>
                       <circle cx="16" cy="16" r="1.5"></circle>
                     </svg>
-                    <span class="quad-main-val">1</span>
+                    <span class="quad-main-val" id="branchRaubUnits">0</span>
                   </div>
                   <span class="quad-sub-label">Jumlah unit</span>
                 </div>
@@ -1538,7 +1578,7 @@
                       <line x1="22" y1="2" x2="11" y2="13"></line>
                       <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
                     </svg>
-                    <span class="quad-main-val">0</span>
+                    <span class="quad-main-val" id="branchRaubActive">0</span>
                   </div>
                   <span class="quad-sub-label">Misi aktif</span>
                 </div>
@@ -1549,7 +1589,7 @@
                       <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
                       <polyline points="22 4 12 14.01 9 11.01"></polyline>
                     </svg>
-                    <span class="quad-main-val">1</span>
+                    <span class="quad-main-val" id="branchRaubStandby">0</span>
                   </div>
                   <span class="quad-sub-label">Bersedia</span>
                 </div>
@@ -1579,21 +1619,8 @@
                       <th>Misi Aktif</th>
                     </tr>
                   </thead>
-                  <tbody>
-                    <tr>
-                      <td class="bold">Kok Lanas HQ</td>
-                      <td>Kelantan</td>
-                      <td>1</td>
-                      <td>0</td>
-                      <td><span class="badge-status-pill amber">1</span></td>
-                    </tr>
-                    <tr>
-                      <td class="bold">Cawangan Raub</td>
-                      <td>Pahang</td>
-                      <td>1</td>
-                      <td><span class="badge-status-pill green">1</span></td>
-                      <td>0</td>
-                    </tr>
+                  <tbody id="branchSummaryTableBody">
+                    <tr><td colspan="5" style="text-align:center;color:var(--text-label);padding:14px;">Memuatkan ringkasan cawangan...</td></tr>
                   </tbody>
                 </table>
               </div>
@@ -1603,51 +1630,11 @@
             <div class="portal-card branch-activity-panel">
               <div class="table-card-top-bar">
                 <h3 class="card-heading">Aktiviti Terkini</h3>
-                <a href="#" class="summary-view-all-link">Lihat semua &rarr;</a>
+                <button type="button" class="summary-view-all-link" id="btnBranchViewAllTrips">Lihat semua &rarr;</button>
               </div>
 
-              <div class="activity-timeline-list">
-                <div class="activity-timeline-item">
-                  <div class="act-time">10:24</div>
-                  <div class="act-icon-dot cyan">
-                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="#0EA5E9" stroke-width="2">
-                      <line x1="22" y1="2" x2="11" y2="13"></line>
-                      <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
-                    </svg>
-                  </div>
-                  <div class="act-texts">
-                    <div class="act-title">Misi baharu diterima</div>
-                    <div class="act-sub">Kok Lanas HQ · VPQ 7606</div>
-                  </div>
-                </div>
-
-                <div class="activity-timeline-item">
-                  <div class="act-time">08:17</div>
-                  <div class="act-icon-dot green">
-                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="#10B981" stroke-width="2.2">
-                      <polyline points="20 6 9 17 4 12"></polyline>
-                    </svg>
-                  </div>
-                  <div class="act-texts">
-                    <div class="act-title">Misi selesai</div>
-                    <div class="act-sub">Cawangan Raub · DFG 7606</div>
-                  </div>
-                </div>
-
-                <div class="activity-timeline-item">
-                  <div class="act-time">06:39</div>
-                  <div class="act-icon-dot teal">
-                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="#007D77" stroke-width="2">
-                      <rect x="2" y="7" width="15" height="11" rx="2"></rect>
-                      <circle cx="6" cy="18" r="2"></circle>
-                      <circle cx="13" cy="18" r="2"></circle>
-                    </svg>
-                  </div>
-                  <div class="act-texts">
-                    <div class="act-title">Unit kembali ke cawangan</div>
-                    <div class="act-sub">Cawangan Raub · DFG 7606</div>
-                  </div>
-                </div>
+              <div class="activity-timeline-list" id="branchActivityList">
+                <p style="font-size:0.82rem;color:var(--text-label);margin:0;">Memuatkan aktiviti terkini...</p>
               </div>
             </div>
 
@@ -1686,7 +1673,7 @@
                   <line x1="8" y1="2" x2="8" y2="6"></line>
                   <line x1="3" y1="10" x2="21" y2="10"></line>
                 </svg>
-                <span id="dashTodayLabel">—</span>
+                <span id="dashTodayLabel">-</span>
               </div>
 
               <button type="button" class="dash-export-btn" id="btnExportDashboardReport" title="Eksport Laporan Operasi">
@@ -1782,10 +1769,10 @@
                     <span class="dot-green-indicator"></span>
                     <span>Bersedia</span>
                   </span>
-                  <a href="#" class="dash-full-map-link" id="linkDashOpenFullMap">
+                  <button type="button" class="dash-full-map-link" id="linkDashOpenFullMap">
                     <span>Lihat peta penuh</span>
                     <span>↗</span>
-                  </a>
+                  </button>
                 </div>
               </div>
 
@@ -1819,10 +1806,10 @@
                   <button type="button" class="dash-pill-btn" data-filter="selesai">Selesai</button>
                 </div>
               </div>
-              <a href="#" class="dash-recent-see-all-link" id="linkDashSeeAllTrips">
+              <button type="button" class="dash-recent-see-all-link" id="linkDashSeeAllTrips">
                 <span>Lihat semua</span>
                 <span>&rarr;</span>
-              </a>
+              </button>
             </div>
 
             <div class="records-table-scroll-container">
@@ -1901,7 +1888,7 @@
               <div class="kpi-icon-round cyan">🏷️</div>
               <div class="kpi-metric-texts">
                 <span class="kpi-metric-title">Purata Tambang Misi</span>
-                <span class="kpi-metric-hero" id="revMetricAvgFare">—</span>
+                <span class="kpi-metric-hero" id="revMetricAvgFare">-</span>
                 <span class="kpi-metric-sub">Purata bagi tempahan yang dibayar</span>
               </div>
             </div>
@@ -1997,7 +1984,7 @@
             <div id="adminStandbyOptionsBox" style="display: none; background: #FFFBEB; border: 1px dashed #F59E0B; border-radius: 8px; padding: 12px; margin-top: 12px;">
               <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
                 <div>
-                  <label class="field-micro-label" style="font-weight: 700;">TEMPOH MASA STANDBY</label>
+                  <label class="field-micro-label" for="adminStandbyHoursSelect" style="font-weight: 700;">TEMPOH MASA STANDBY</label>
                   <select id="adminStandbyHoursSelect" class="settings-input" style="width: 100%; margin-top: 4px; font-weight: 700;">
                     <option value="4" selected>4 Jam (Standard RM450)</option>
                     <option value="8">8 Jam (Sehari RM800)</option>
@@ -2006,7 +1993,7 @@
                   </select>
                 </div>
                 <div>
-                  <label class="field-micro-label" style="font-weight: 700;">NAMA ACARA / PROGRAM</label>
+                  <label class="field-micro-label" for="adminStandbyEventName" style="font-weight: 700;">NAMA ACARA / PROGRAM</label>
                   <input type="text" id="adminStandbyEventName" class="settings-input" style="width: 100%; margin-top: 4px;" placeholder="Cth: Kejohanan Sukan Tahunan" value="Kejohanan Sukan Tahunan">
                 </div>
               </div>
@@ -2051,15 +2038,15 @@
 
               <div style="display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 14px;">
                 <div>
-                  <label class="field-micro-label">* NAMA PENUH PESAKIT (PATIENT NAME)</label>
+                  <label class="field-micro-label" for="adminPatientName">* NAMA PENUH PESAKIT (PATIENT NAME)</label>
                   <input type="text" id="adminPatientName" class="settings-input" style="width: 100%; margin-top: 4px; font-weight: 700;" placeholder="Cth: Mohd Azlan bin Ismail">
                 </div>
                 <div>
-                  <label class="field-micro-label">* UMUR (AGE)</label>
+                  <label class="field-micro-label" for="adminPatientAge">* UMUR (AGE)</label>
                   <input type="number" id="adminPatientAge" class="settings-input" style="width: 100%; margin-top: 4px;" placeholder="Cth: 62" min="0" max="120">
                 </div>
                 <div>
-                  <label class="field-micro-label">* JANTINA (GENDER)</label>
+                  <label class="field-micro-label" for="adminPatientGender">* JANTINA (GENDER)</label>
                   <select id="adminPatientGender" class="settings-input" style="width: 100%; margin-top: 4px;">
                     <option value="Lelaki" selected>Lelaki (Male)</option>
                     <option value="Perempuan">Perempuan (Female)</option>
@@ -2069,7 +2056,7 @@
 
               <!-- Mobility Selector -->
               <div style="margin-top: 14px;">
-                <label class="field-micro-label">* STATUS MOBILITI PESAKIT (MOBILITY STATUS)</label>
+                <span class="field-micro-label">* STATUS MOBILITI PESAKIT (MOBILITY STATUS)</span>
                 <div class="admin-mobility-grid" style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; margin-top: 6px;">
                   <div class="admin-mob-card" data-mobility="Walking">
                     <span style="font-size: 1.5rem;">🚶</span>
@@ -2097,11 +2084,11 @@
 
               <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 14px;">
                 <div>
-                  <label class="field-micro-label">NO. TELEFON WARIS / PEMOHON</label>
+                  <label class="field-micro-label" for="adminPatientPhone">NO. TELEFON WARIS / PEMOHON</label>
                   <input type="tel" id="adminPatientPhone" class="settings-input" style="width: 100%; margin-top: 4px;" placeholder="01X-XXXXXXX">
                 </div>
                 <div>
-                  <label class="field-micro-label">CATATAN DIAGNOSIS / KEADAAN KLINIKAL</label>
+                  <label class="field-micro-label" for="adminPatientClinicalNotes">CATATAN DIAGNOSIS / KEADAAN KLINIKAL</label>
                   <input type="text" id="adminPatientClinicalNotes" class="settings-input" style="width: 100%; margin-top: 4px;" placeholder="Cth: Discaj pasca pembedahan / stabil">
                 </div>
               </div>
@@ -2118,7 +2105,7 @@
 
               <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px;">
                 <div>
-                  <label class="field-micro-label">* PANGKALAN AMBULANS BERTOLAK</label>
+                  <label class="field-micro-label" for="adminBookingHub">* PANGKALAN AMBULANS BERTOLAK</label>
                   <select id="adminBookingHub" class="settings-input" style="width: 100%; margin-top: 4px;">
                     <option value="kok_lanas" selected>HQ Pusat Rawatan Al-Farhain (Kok Lanas, Kelantan) - VPQ 7606</option>
                     <option value="raub">Cawangan Raub, Pahang - DFG 7606</option>
@@ -2128,7 +2115,7 @@
                   </select>
                 </div>
                 <div>
-                  <label class="field-micro-label">* ANGGARAN JARAK KESELURUHAN (KM)</label>
+                  <label class="field-micro-label" for="adminBookingDistanceKm">* ANGGARAN JARAK KESELURUHAN (KM)</label>
                   <input type="number" id="adminBookingDistanceKm" class="settings-input" style="width: 100%; margin-top: 4px; font-weight: 700;" value="27.2" step="0.1">
                   <span style="font-size: 0.7rem; color: #64748B;">Asas 25 KM pertama (RM250) + RM3/KM seterusnya.</span>
                 </div>
@@ -2136,11 +2123,11 @@
 
               <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 14px;">
                 <div>
-                  <label class="field-micro-label">* LOKASI PENGAMBILAN (PICKUP / EVENT VENUE)</label>
+                  <label class="field-micro-label" for="adminBookingPickupName">* LOKASI PENGAMBILAN (PICKUP / EVENT VENUE)</label>
                   <input type="text" id="adminBookingPickupName" class="settings-input" style="width: 100%; margin-top: 4px;" value="Kediaman Pesakit Kota Bharu (Pusat Bandar)">
                 </div>
                 <div>
-                  <label class="field-micro-label">* PUSAT PERUBATAN DESTINASI (HOSPITAL / DROP-OFF)</label>
+                  <label class="field-micro-label" for="adminBookingDestName">* PUSAT PERUBATAN DESTINASI (HOSPITAL / DROP-OFF)</label>
                   <input type="text" id="adminBookingDestName" class="settings-input" style="width: 100%; margin-top: 4px;" value="Hospital Raja Perempuan Zainab II (HRPZ II)">
                 </div>
               </div>
@@ -2749,24 +2736,24 @@
         </div>
 
         <div style="margin-bottom:12px;">
-          <label style="display:block;font-size:0.82rem;font-weight:700;margin-bottom:4px;color:#1e293b;">Nama Penuh *</label>
+          <label for="inviteDriverName" style="display:block;font-size:0.82rem;font-weight:700;margin-bottom:4px;color:#1e293b;">Nama Penuh *</label>
           <input type="text" id="inviteDriverName" class="topbar-search-field" style="width:100%;box-sizing:border-box;" placeholder="cth: Ahmad Syalihan bin Razali" required>
         </div>
 
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px;">
           <div>
-            <label style="display:block;font-size:0.82rem;font-weight:700;margin-bottom:4px;color:#1e293b;">Emel Rasmi Pemandu *</label>
+            <label for="inviteDriverEmail" style="display:block;font-size:0.82rem;font-weight:700;margin-bottom:4px;color:#1e293b;">Emel Rasmi Pemandu *</label>
             <input type="email" id="inviteDriverEmail" class="topbar-search-field" style="width:100%;box-sizing:border-box;" placeholder="pemandu@alfarhain.my" required>
           </div>
           <div>
-            <label style="display:block;font-size:0.82rem;font-weight:700;margin-bottom:4px;color:#1e293b;">No. Telefon / WhatsApp *</label>
+            <label for="inviteDriverPhone" style="display:block;font-size:0.82rem;font-weight:700;margin-bottom:4px;color:#1e293b;">No. Telefon / WhatsApp *</label>
             <input type="tel" id="inviteDriverPhone" class="topbar-search-field" style="width:100%;box-sizing:border-box;" placeholder="013-914 7606" required>
           </div>
         </div>
 
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px;">
           <div>
-            <label style="display:block;font-size:0.82rem;font-weight:700;margin-bottom:4px;color:#1e293b;">Cawangan Bertugas *</label>
+            <label for="inviteDriverBranch" style="display:block;font-size:0.82rem;font-weight:700;margin-bottom:4px;color:#1e293b;">Cawangan Bertugas *</label>
             <select id="inviteDriverBranch" class="topbar-select-field" style="width:100%;box-sizing:border-box;" required>
               <option value="kok_lanas">HQ Kok Lanas, Kelantan</option>
               <option value="raub">Raub, Pahang</option>
@@ -2775,7 +2762,7 @@
             </select>
           </div>
           <div>
-            <label style="display:block;font-size:0.82rem;font-weight:700;margin-bottom:4px;color:#1e293b;">Tempoh Sah Jemputan</label>
+            <label for="inviteDriverValidHours" style="display:block;font-size:0.82rem;font-weight:700;margin-bottom:4px;color:#1e293b;">Tempoh Sah Jemputan</label>
             <select id="inviteDriverValidHours" class="topbar-select-field" style="width:100%;box-sizing:border-box;">
               <option value="24">24 Jam (1 Hari)</option>
               <option value="48" selected>48 Jam (2 Hari - Disyorkan)</option>
@@ -2786,7 +2773,7 @@
         </div>
 
         <div style="margin-bottom:12px;">
-          <label style="display:block;font-size:0.82rem;font-weight:700;margin-bottom:4px;color:#1e293b;">Penugasan Ambulans Awal (Pilihan)</label>
+          <label for="inviteDriverAssignedPlate" style="display:block;font-size:0.82rem;font-weight:700;margin-bottom:4px;color:#1e293b;">Penugasan Ambulans Awal (Pilihan)</label>
           <select id="inviteDriverAssignedPlate" class="topbar-select-field" style="width:100%;box-sizing:border-box;">
             <option value="">-- Tetapkan Kemudian Semasa Kelulusan --</option>
             <option value="VPQ 7606">VPQ 7606 (Toyota Hiace Medical - Kok Lanas)</option>
@@ -2796,7 +2783,7 @@
         </div>
 
         <div style="margin-bottom:16px;">
-          <label style="display:block;font-size:0.82rem;font-weight:700;margin-bottom:4px;color:#1e293b;">Catatan Dalaman (HQ Sahaja)</label>
+          <label for="inviteDriverNotes" style="display:block;font-size:0.82rem;font-weight:700;margin-bottom:4px;color:#1e293b;">Catatan Dalaman (HQ Sahaja)</label>
           <textarea id="inviteDriverNotes" class="topbar-search-field" style="width:100%;box-sizing:border-box;min-height:60px;" placeholder="cth: Calon berpengalaman EMT, lulus temuduga operasi Kok Lanas."></textarea>
         </div>
 
@@ -2833,7 +2820,7 @@
         </div>
 
         <div style="margin-bottom:18px;text-align:left;">
-          <label style="display:block;font-size:0.78rem;font-weight:700;color:#1e293b;margin-bottom:4px;">Pautan Aktivasi Pantas (Aplikasi Mudah Alih / Web):</label>
+          <label for="displayActivationLink" style="display:block;font-size:0.78rem;font-weight:700;color:#1e293b;margin-bottom:4px;">Pautan Aktivasi Pantas (Aplikasi Mudah Alih / Web):</label>
           <div style="display:flex;gap:6px;">
             <input type="text" id="displayActivationLink" readonly style="width:100%;font-size:0.75rem;padding:8px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;" value="">
             <button type="button" id="btnCopyActivationLink" style="background:#1e293b;color:#fff;border:none;padding:8px 12px;border-radius:6px;font-size:0.75rem;font-weight:700;cursor:pointer;white-space:nowrap;">
@@ -2864,11 +2851,11 @@
         <!-- Driver Profile Header Card -->
         <div style="display:flex;align-items:center;gap:14px;background:#f8fafc;padding:14px;border-radius:10px;margin-bottom:16px;border:1px solid #e2e8f0;">
           <div style="width:50px;height:50px;border-radius:50%;background:#C61E2F;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:1.2rem;" id="revDriverAvatar">
-            PD
+            -
           </div>
           <div>
-            <div style="font-weight:800;font-size:1.1rem;color:#0f172a;" id="revDriverFullName">Ahmad Syalihan</div>
-            <div style="font-size:0.8rem;color:#64748b;" id="revDriverEmailPhone">syalihan@alfarhain.my · 013-914 7606</div>
+            <div style="font-weight:800;font-size:1.1rem;color:#0f172a;" id="revDriverFullName">-</div>
+            <div style="font-size:0.8rem;color:#64748b;" id="revDriverEmailPhone">-</div>
           </div>
           <div style="margin-left:auto;">
             <span class="badge-status-green" id="revDriverStatusBadge">Menunggu Kelulusan</span>
@@ -2879,17 +2866,17 @@
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:14px;">
           <div style="background:#fff;border:1px solid #e2e8f0;padding:10px 14px;border-radius:8px;">
             <div style="font-size:0.72rem;color:#64748b;text-transform:uppercase;font-weight:700;">No. Kad Pengenalan</div>
-            <div style="font-size:0.9rem;font-weight:700;color:#1e293b;" id="revDriverIC">890512-03-5541</div>
+            <div style="font-size:0.9rem;font-weight:700;color:#1e293b;" id="revDriverIC">-</div>
           </div>
           <div style="background:#fff;border:1px solid #e2e8f0;padding:10px 14px;border-radius:8px;">
             <div style="font-size:0.72rem;color:#64748b;text-transform:uppercase;font-weight:700;">Lesen &amp; Tauliah</div>
-            <div style="font-size:0.9rem;font-weight:700;color:#1e293b;" id="revDriverLicense">GDL D / E Bertauliah EMT</div>
+            <div style="font-size:0.9rem;font-weight:700;color:#1e293b;" id="revDriverLicense">-</div>
           </div>
         </div>
 
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px;">
           <div>
-            <label style="display:block;font-size:0.82rem;font-weight:700;margin-bottom:4px;color:#1e293b;">Cawangan Operasi</label>
+            <label for="revDriverBranchSelect" style="display:block;font-size:0.82rem;font-weight:700;margin-bottom:4px;color:#1e293b;">Cawangan Operasi</label>
             <select id="revDriverBranchSelect" class="topbar-select-field" style="width:100%;box-sizing:border-box;">
               <option value="kok_lanas">HQ Kok Lanas, Kelantan</option>
               <option value="raub">Raub, Pahang</option>
@@ -2898,7 +2885,7 @@
             </select>
           </div>
           <div>
-            <label style="display:block;font-size:0.82rem;font-weight:700;margin-bottom:4px;color:#1e293b;">Penugasan Ambulans Rasmi</label>
+            <label for="revDriverPlateSelect" style="display:block;font-size:0.82rem;font-weight:700;margin-bottom:4px;color:#1e293b;">Penugasan Ambulans Rasmi</label>
             <select id="revDriverPlateSelect" class="topbar-select-field" style="width:100%;box-sizing:border-box;">
               <option value="">-- Tiada Ambulans Tetap --</option>
               <option value="VPQ 7606">VPQ 7606 (Toyota Hiace Medical)</option>
@@ -2910,7 +2897,7 @@
 
         <!-- Remarks / Reasons Input -->
         <div style="margin-bottom:18px;">
-          <label style="display:block;font-size:0.82rem;font-weight:700;margin-bottom:4px;color:#1e293b;">
+          <label for="revDriverReasonInput" style="display:block;font-size:0.82rem;font-weight:700;margin-bottom:4px;color:#1e293b;">
             Catatan / Sebab Semakan (Wajib jika Minta Pembetulan atau Tolak):
           </label>
           <textarea id="revDriverReasonInput" class="topbar-search-field" style="width:100%;box-sizing:border-box;min-height:70px;" placeholder="cth: Sila muat naik semula salinan lesen GDL yang belum tamat tempoh."></textarea>
@@ -2943,7 +2930,7 @@
     <div class="portal-modal-box" style="max-width: 520px;">
       <div class="modal-header-banner">
         <h2><span id="modalEquipIcon">🧪</span> <span id="modalEquipTitle">Tambah Alatan Tambahan Baru</span></h2>
-        <button type="button" class="modal-close-btn" id="closeEquipModalBtn">&times;</button>
+        <button type="button" class="modal-close-btn" id="closeEquipModalBtn" aria-label="Tutup">&times;</button>
       </div>
       <form id="formEquipmentCrud">
         <input type="hidden" id="crudEquipId">
@@ -2951,13 +2938,13 @@
 
         <div style="padding: 16px; display: flex; flex-direction: column; gap: 12px;">
           <div>
-            <label class="field-micro-label">* NAMA PERALATAN (EQUIPMENT NAME)</label>
+            <label class="field-micro-label" for="crudEquipName">* NAMA PERALATAN (EQUIPMENT NAME)</label>
             <input type="text" id="crudEquipName" class="settings-input" style="width: 100%; margin-top: 4px;" placeholder="Cth: Tangki Oksigen Perubatan" required>
           </div>
 
           <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
             <div>
-              <label class="field-micro-label">* KATEGORI</label>
+              <label class="field-micro-label" for="crudEquipCategory">* KATEGORI</label>
               <select id="crudEquipCategory" class="settings-input" style="width: 100%; margin-top: 4px;">
                 <option value="Sokongan Pernafasan">Sokongan Pernafasan</option>
                 <option value="Kardiak & Resusitasi">Kardiak &amp; Resusitasi</option>
@@ -2969,18 +2956,18 @@
               </select>
             </div>
             <div>
-              <label class="field-micro-label">* HARGA UNIT (RM)</label>
+              <label class="field-micro-label" for="crudEquipPrice">* HARGA UNIT (RM)</label>
               <input type="number" id="crudEquipPrice" class="settings-input" style="width: 100%; margin-top: 4px; font-weight: 700;" placeholder="50.00" step="0.5" required>
             </div>
           </div>
 
           <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
             <div>
-              <label class="field-micro-label">* UNIT / KUANTITI STOK</label>
+              <label class="field-micro-label" for="crudEquipUnit">* UNIT / KUANTITI STOK</label>
               <input type="text" id="crudEquipUnit" class="settings-input" style="width: 100%; margin-top: 4px;" placeholder="Per Silinder / Trip" value="Per Unit / Trip" required>
             </div>
             <div>
-              <label class="field-micro-label">* STATUS STOK</label>
+              <label class="field-micro-label" for="crudEquipStatus">* STATUS STOK</label>
               <select id="crudEquipStatus" class="settings-input" style="width: 100%; margin-top: 4px;">
                 <option value="in_stock" selected>Tersedia (In-Stock)</option>
                 <option value="low_stock">Stok Rendah</option>
@@ -2990,7 +2977,7 @@
           </div>
 
           <div>
-            <label class="field-micro-label">DESKRIPSI / SPESIFIKASI</label>
+            <label class="field-micro-label" for="crudEquipDesc">DESKRIPSI / SPESIFIKASI</label>
             <textarea id="crudEquipDesc" class="settings-input" style="width: 100%; height: 60px; margin-top: 4px; resize: none;" placeholder="Keterangan klinikal peralatan"></textarea>
           </div>
         </div>
@@ -3010,7 +2997,7 @@
     <div class="portal-modal-box" style="max-width: 520px;">
       <div class="modal-header-banner">
         <h2><span>👨‍⚕️</span> <span id="modalAssistTitle">Tambah Pakej Bantuan Staf Baru</span></h2>
-        <button type="button" class="modal-close-btn" id="closeAssistModalBtn">&times;</button>
+        <button type="button" class="modal-close-btn" id="closeAssistModalBtn" aria-label="Tutup">&times;</button>
       </div>
       <form id="formAssistanceCrud">
         <input type="hidden" id="crudAssistId">
@@ -3018,22 +3005,22 @@
 
         <div style="padding: 16px; display: flex; flex-direction: column; gap: 12px;">
           <div>
-            <label class="field-micro-label">* GELARAN STAF / PERANAN (ROLE TITLE)</label>
+            <label class="field-micro-label" for="crudAssistRoleTitle">* GELARAN STAF / PERANAN (ROLE TITLE)</label>
             <input type="text" id="crudAssistRoleTitle" class="settings-input" style="width: 100%; margin-top: 4px;" placeholder="Cth: Penolong Pegawai Perubatan (PPP)" required>
           </div>
 
           <div>
-            <label class="field-micro-label">* NAMA PENUH PAKEJ</label>
+            <label class="field-micro-label" for="crudAssistName">* NAMA PENUH PAKEJ</label>
             <input type="text" id="crudAssistName" class="settings-input" style="width: 100%; margin-top: 4px;" placeholder="Cth: AMBULANS - PAKEJ M.A" required>
           </div>
 
           <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
             <div>
-              <label class="field-micro-label">* KADAR CAJ PAKEJ (RM)</label>
+              <label class="field-micro-label" for="crudAssistPrice">* KADAR CAJ PAKEJ (RM)</label>
               <input type="number" id="crudAssistPrice" class="settings-input" style="width: 100%; margin-top: 4px; font-weight: 700;" placeholder="200.00" step="1" required>
             </div>
             <div>
-              <label class="field-micro-label">* STATUS PAKEJ</label>
+              <label class="field-micro-label" for="crudAssistStatus">* STATUS PAKEJ</label>
               <select id="crudAssistStatus" class="settings-input" style="width: 100%; margin-top: 4px;">
                 <option value="active" selected>Aktif Beroperasi</option>
                 <option value="inactive">Tidak Aktif</option>
@@ -3042,12 +3029,12 @@
           </div>
 
           <div>
-            <label class="field-micro-label">SENARAI KEMAHIRAN (PISAH DENGAN KOMA)</label>
+            <label class="field-micro-label" for="crudAssistSkills">SENARAI KEMAHIRAN (PISAH DENGAN KOMA)</label>
             <input type="text" id="crudAssistSkills" class="settings-input" style="width: 100%; margin-top: 4px;" placeholder="Cth: IV Cannula, Airway Management, ECG">
           </div>
 
           <div>
-            <label class="field-micro-label">KES YANG DISYORKAN</label>
+            <label class="field-micro-label" for="crudAssistRecommended">KES YANG DISYORKAN</label>
             <textarea id="crudAssistRecommended" class="settings-input" style="width: 100%; height: 50px; margin-top: 4px; resize: none;" placeholder="Cth: Pesakit semi-kritikal perlukan IV drip"></textarea>
           </div>
         </div>
@@ -3067,7 +3054,7 @@
     <div class="portal-modal-box" style="max-width: 520px;">
       <div class="modal-header-banner">
         <h2><span>🚑</span> <span id="modalFleetTitle">Tambah Armada Ambulans Baru</span></h2>
-        <button type="button" class="modal-close-btn" id="closeFleetModalBtn">&times;</button>
+        <button type="button" class="modal-close-btn" id="closeFleetModalBtn" aria-label="Tutup">&times;</button>
       </div>
       <form id="formFleetCrud">
         <input type="hidden" id="crudFleetId">
@@ -3076,18 +3063,18 @@
         <div style="padding: 16px; display: flex; flex-direction: column; gap: 12px;">
           <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
             <div>
-              <label class="field-micro-label">* NO. PLAT KENDERAAN</label>
+              <label class="field-micro-label" for="crudFleetPlate">* NO. PLAT KENDERAAN</label>
               <input type="text" id="crudFleetPlate" class="settings-input" style="width: 100%; margin-top: 4px; font-weight: 800; text-transform: uppercase;" placeholder="Cth: VPQ 7606" required>
             </div>
             <div>
-              <label class="field-micro-label">* MODEL / JENIS VAN</label>
+              <label class="field-micro-label" for="crudFleetModel">* MODEL / JENIS VAN</label>
               <input type="text" id="crudFleetModel" class="settings-input" style="width: 100%; margin-top: 4px;" placeholder="Toyota Hiace High-Roof Type B" required>
             </div>
           </div>
 
           <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
             <div>
-              <label class="field-micro-label">* CAWANGAN HUB PANGKALAN</label>
+              <label class="field-micro-label" for="crudFleetHub">* CAWANGAN HUB PANGKALAN</label>
               <select id="crudFleetHub" class="settings-input" style="width: 100%; margin-top: 4px;">
                 <option value="HQ Kok Lanas (Kelantan)" selected>HQ Kok Lanas (Kelantan)</option>
                 <option value="Cawangan Raub (Pahang)">Cawangan Raub (Pahang)</option>
@@ -3097,7 +3084,7 @@
               </select>
             </div>
             <div>
-              <label class="field-micro-label">* STATUS OPERASI / KUANTITI</label>
+              <label class="field-micro-label" for="crudFleetStatus">* STATUS OPERASI / KUANTITI</label>
               <select id="crudFleetStatus" class="settings-input" style="width: 100%; margin-top: 4px;">
                 <option value="Siap Sedia" selected>Siap Sedia (Standby)</option>
                 <option value="Dalam Misi">Dalam Misi Bertugas</option>
@@ -3108,12 +3095,12 @@
 
           <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
             <div>
-              <label class="field-micro-label">PEMANDU EMT UTAMA</label>
-              <input type="text" id="crudFleetDriver" class="settings-input" style="width: 100%; margin-top: 4px;" placeholder="Abe Di / Syalihan" value="Abe Di / Syalihan">
+              <label class="field-micro-label" for="crudFleetDriver">PEMANDU EMT UTAMA</label>
+              <input type="text" id="crudFleetDriver" class="settings-input" style="width: 100%; margin-top: 4px;" placeholder="Cth: Nama pemandu bertugas" value="">
             </div>
             <div>
-              <label class="field-micro-label">NO. TELEFON UNIT</label>
-              <input type="tel" id="crudFleetPhone" class="settings-input" style="width: 100%; margin-top: 4px;" placeholder="013-914 7606" value="013-914 7606">
+              <label class="field-micro-label" for="crudFleetPhone">NO. TELEFON UNIT</label>
+              <input type="tel" id="crudFleetPhone" class="settings-input" style="width: 100%; margin-top: 4px;" placeholder="Cth: 013-914 7606" value="">
             </div>
           </div>
         </div>

@@ -38,9 +38,9 @@ const num = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : 0;
 const round2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
 
 function fmtDateTime(iso) {
-  if (!iso) return '—';
+  if (!iso) return '-';
   const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? '—' : d.toLocaleString('ms-MY', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  return Number.isNaN(d.getTime()) ? '-' : d.toLocaleString('ms-MY', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
 
 function localDateStr(d = new Date()) {
@@ -239,13 +239,13 @@ function ledgerRow(p) {
     <tr class="${voided ? 'cp-voided' : ''}">
       <td><strong class="cp-receipt">${escapeHtml(p.receipt_number)}</strong></td>
       <td class="cp-nowrap">${fmtDateTime(p.received_at)}</td>
-      <td><div>${escapeHtml(p.invoice_number)}</div><div class="cp-sub">${escapeHtml(p.patient_name || '—')}</div></td>
+      <td><div>${escapeHtml(p.invoice_number)}</div><div class="cp-sub">${escapeHtml(p.patient_name || '-')}</div></td>
       <td>${escapeHtml(p.hub_id)}</td>
       <td class="cp-num">${money(p.fare_amount)}</td>
-      <td class="cp-num">${num(p.discount_amount) > 0 ? `−${money(p.discount_amount)}<div class="cp-sub">${escapeHtml(p.discount_code || '')}</div>` : '—'}</td>
+      <td class="cp-num">${num(p.discount_amount) > 0 ? `−${money(p.discount_amount)}<div class="cp-sub">${escapeHtml(p.discount_code || '')}</div>` : '-'}</td>
       <td class="cp-num"><strong>${money(p.amount_paid)}</strong></td>
       <td class="cp-num">${money(p.amount_tendered)}<div class="cp-sub">Baki ${money(p.change_given)}</div></td>
-      <td>${escapeHtml(p.received_by_name || '—')}</td>
+      <td>${escapeHtml(p.received_by_name || '-')}</td>
       <td>${voided
         ? `<span class="cp-pill is-void" title="${escapeHtml(p.void_reason || '')}">Dibatalkan</span><div class="cp-sub">${escapeHtml(p.void_reason || '')}</div>`
         : '<span class="cp-pill is-ok">Diterima</span>'}</td>
@@ -293,7 +293,7 @@ function discountRow(d) {
       <td><strong class="cp-receipt">${escapeHtml(d.code)}</strong></td>
       <td>${escapeHtml(d.name)}${d.notes ? `<div class="cp-sub">${escapeHtml(d.notes)}</div>` : ''}</td>
       <td>${value}</td>
-      <td class="cp-num">${num(d.min_fare) > 0 ? money(d.min_fare) : '—'}</td>
+      <td class="cp-num">${num(d.min_fare) > 0 ? money(d.min_fare) : '-'}</td>
       <td>${period}</td>
       <td>${usage}</td>
       <td>${pill}</td>
@@ -386,9 +386,9 @@ async function openRecordModal() {
       <label class="cp-field"><span>Diskaun (pilihan)</span>
         <select class="form-select-element" name="discount"></select></label>
       <div class="cp-summary" aria-live="polite">
-        <div><span>Tambang</span><b id="cpSumFare">—</b></div>
-        <div><span>Diskaun</span><b id="cpSumDisc">—</b></div>
-        <div class="is-total"><span>Perlu dibayar</span><b id="cpSumNet">—</b></div>
+        <div><span>Tambang</span><b id="cpSumFare">-</b></div>
+        <div><span>Diskaun</span><b id="cpSumDisc">-</b></div>
+        <div class="is-total"><span>Perlu dibayar</span><b id="cpSumNet">-</b></div>
       </div>
       <label class="cp-field"><span>Wang tunai diterima (RM)</span>
         <input class="form-input-element" name="tendered" type="number" inputmode="decimal" min="0" step="0.01" required></label>
@@ -428,7 +428,7 @@ async function openRecordModal() {
     const amt = discountAmount(disc, fare);
     const net = round2(fare - amt);
     $('cpSumFare').textContent = money(fare);
-    $('cpSumDisc').textContent = amt > 0 ? '−' + money(amt) : '—';
+    $('cpSumDisc').textContent = amt > 0 ? '−' + money(amt) : '-';
     $('cpSumNet').textContent = money(net);
     const tendered = num(form.tendered.value);
     const c = $('cpChange');

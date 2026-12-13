@@ -539,7 +539,7 @@ function renderCards() {
 
         ${b.payment_requested && canPayOnline ? `
           <div style="background:#F0FDFA; border:1px solid #99F6E4; color:#0F766E; border-radius:8px; padding:7px 10px; margin-bottom:10px; font-size:0.72rem; font-weight:700; display:flex; align-items:center; gap:6px;">
-            <span>📩</span> <span>Tempahan diluluskan HQ — Sedia untuk pembayaran dalam talian.</span>
+            <span>📩</span> <span>Tempahan diluluskan HQ, sedia untuk pembayaran dalam talian.</span>
           </div>
         ` : ''}
 
@@ -688,7 +688,7 @@ export function openCustomerBookingDetails(booking) {
 
   // Patient Info & Clinical Condition
   const patientName = (booking.patient_name || booking.patientName || 'Pesakit AMC').trim();
-  const patientPhone = (booking.patient_phone || booking.patientPhone || '—').trim();
+  const patientPhone = (booking.patient_phone || booking.patientPhone || '-').trim();
   const patientCond = booking.route_snapshot?.patientCondition || {};
   const condMobility = patientCond.mobility || booking.patientMobility || '';
   const condChronic = Array.isArray(patientCond.chronicDiseases)
@@ -871,7 +871,7 @@ export function openCustomerBookingDetails(booking) {
           </div>
         ` : ''}
         <button type="button" id="btnDetailPayChip" style="width:100%; margin-top:10px; background:linear-gradient(135deg, #007D77 0%, #005F5A 100%); color:#fff; border:none; border-radius:8px; padding:10px; font-size:0.82rem; font-weight:800; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:6px; box-shadow:0 3px 10px rgba(0,125,119,0.25);">
-          <span>💳</span> <span>Bayar Sekarang (CHIP Online — FPX / DuitNow / Kad)</span>
+          <span>💳</span> <span>Bayar Sekarang (CHIP Online: FPX / DuitNow / Kad)</span>
         </button>
         <div style="margin-top:6px; text-align:center; font-size:0.69rem; color:#64748B;">
           Atau bayar secara tunai kepada pemandu semasa ambulans tiba.

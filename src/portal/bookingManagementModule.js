@@ -118,9 +118,23 @@ export async function initBookingManagementModule(portalState, showToast, playSu
     activeAdminUser = portalState.currentUser;
   }
 
-  // Load bookings from remote Supabase and local cache
-  await refreshBookingsData();
-  notifyBookingsChanged();
+  const tbody = document.getElementById('bookingsTableBody');
+  const countLabel = document.getElementById('bookingsCountLabel');
+  if (tbody) {
+    tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;padding:28px;color:var(--text-label);">Memuatkan senarai tempahan...</td></tr>';
+  }
+  if (countLabel) countLabel.textContent = 'Memuatkan...';
+
+  try {
+    await refreshBookingsData();
+    notifyBookingsChanged();
+  } catch (err) {
+    if (tbody) {
+      tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;padding:28px;color:#991B1B;">Gagal memuatkan senarai tempahan. <button type="button" id="btnRetryBookingsLoad" class="btn-draft-action" style="margin-left:8px;">Cuba semula</button></td></tr>';
+      document.getElementById('btnRetryBookingsLoad')?.addEventListener('click', () => reloadAdminBookings());
+    }
+    if (countLabel) countLabel.textContent = 'Ralat memuatkan rekod';
+  }
 
   // Listen for Realtime / Sync events
   subscribeToUnifiedSync({
@@ -889,7 +903,7 @@ export function renderBookingDetailDrawer(booking) {
               `}
             </div>
             <p style="font-size: 0.73rem; color: #115E59; margin: 0 0 10px; line-height: 1.4;">
-              Tempahan telah diluluskan — butang bayaran dalam talian kini terbuka di Portal Pelanggan. Hantar notis permintaan bayaran sekiranya diperlukan.
+              Tempahan telah diluluskan, butang bayaran dalam talian kini terbuka di Portal Pelanggan. Hantar notis permintaan bayaran sekiranya diperlukan.
             </p>
             <div style="display: flex; gap: 8px; flex-wrap: wrap;">
               <button type="button" id="btnDrawerRequestPayment" style="flex: 1; min-width: 170px; background: #0D9488; color: #FFFFFF; border: none; border-radius: 8px; padding: 8px 12px; font-weight: 800; font-size: 0.76rem; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px; box-shadow: 0 2px 6px rgba(13,148,136,0.22);">
@@ -929,10 +943,10 @@ export function renderBookingDetailDrawer(booking) {
           <div class="drawer-form-group">
             <label class="drawer-form-label">Ambulans Bertugas</label>
             <select id="drawerAssignVehicleSelect" class="drawer-form-select">
-              <option value="VPQ 7606" ${booking.plate_number === 'VPQ 7606' ? 'selected' : ''}>VPQ 7606 — Toyota Hiace Medical (Kok Lanas HQ)</option>
-              <option value="DFG 7606" ${booking.plate_number === 'DFG 7606' ? 'selected' : ''}>DFG 7606 — Toyota Hiace Emergency (Cawangan Raub)</option>
-              <option value="VPP 9901" ${booking.plate_number === 'VPP 9901' ? 'selected' : ''}>VPP 9901 — Toyota Hiace Standby (Cawangan Jeli)</option>
-              <option value="MD-AMB-01" ${booking.plate_number === 'MD-AMB-01' ? 'selected' : ''}>MD-AMB-01 — MediCorp Ambulance Unit 1 (Rakan B2B)</option>
+              <option value="VPQ 7606" ${booking.plate_number === 'VPQ 7606' ? 'selected' : ''}>VPQ 7606 - Toyota Hiace Medical (Kok Lanas HQ)</option>
+              <option value="DFG 7606" ${booking.plate_number === 'DFG 7606' ? 'selected' : ''}>DFG 7606 - Toyota Hiace Emergency (Cawangan Raub)</option>
+              <option value="VPP 9901" ${booking.plate_number === 'VPP 9901' ? 'selected' : ''}>VPP 9901 - Toyota Hiace Standby (Cawangan Jeli)</option>
+              <option value="MD-AMB-01" ${booking.plate_number === 'MD-AMB-01' ? 'selected' : ''}>MD-AMB-01 - MediCorp Ambulance Unit 1 (Rakan B2B)</option>
             </select>
           </div>
 
@@ -1080,11 +1094,11 @@ export function renderBookingDetailDrawer(booking) {
             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 4px;">
               <div>
                 <span style="font-size: 0.7rem; font-weight: 700; color: #64748B;">NO. TELEFON</span>
-                <div style="font-weight: 700; color: #0F172A;">${escapeHtml(booking.patient_phone || '—')}</div>
+                <div style="font-weight: 700; color: #0F172A;">${escapeHtml(booking.patient_phone || '-')}</div>
               </div>
               <div>
                 <span style="font-size: 0.7rem; font-weight: 700; color: #64748B;">EMEL</span>
-                <div style="font-weight: 600; color: #475569;">${escapeHtml(booking.patient_email || '—')}</div>
+                <div style="font-weight: 600; color: #475569;">${escapeHtml(booking.patient_email || '-')}</div>
               </div>
             </div>
 
@@ -1833,7 +1847,7 @@ function openManualBookingModal(showToast, playSuccessChime) {
 }
 
 function formatTimestamp(ts) {
-  if (!ts) return '—';
+  if (!ts) return '-';
   try {
     const d = new Date(ts);
     return `${d.toLocaleDateString('ms-MY', { day: '2-digit', month: 'short' })}, ${d.toLocaleTimeString('ms-MY', { hour: '2-digit', minute: '2-digit' })}`;

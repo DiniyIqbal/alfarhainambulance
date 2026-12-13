@@ -5,7 +5,7 @@
                   #FFF0F2 (Soft accent), #25313C (Text)
    ========================================================================= */
 
-@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap');
+/* Google Fonts loaded in portal.html <head> (non-render-blocking) */
 
 /* -------------------------------------------------------------------------
    1. DESIGN TOKENS (RED & WHITE THEME)
@@ -22,7 +22,7 @@
   --amc-soft-border: #FFD6DC;
   --bg-app: #F8FAFC;         /* Latar */
   --text-main: #25313C;      /* Text (#25313C) */
-  --text-label: #64748B;     /* Label */
+  --text-label: #475569;     /* Label (>= 7.0:1 on white, >= 6.3:1 on #F1F5F9) */
 
   /* Neutral & Functional Colors */
   --bg-sidebar: #FFFFFF;     /* Pure White Sidebar from Mockup */
@@ -5871,3 +5871,401 @@ body.hq-live #portalNav .nav-item-btn[data-hub="portal-rakan"] {
 .sidebar-logo-card { padding: 12px 14px; background: #FFFFFF; }
 .sidebar-logo-img { height: auto; max-height: 44px; width: 100%; object-fit: contain; }
 .preview-logo-img { background: #FFFFFF; object-fit: contain; }
+
+/* =========================================================================
+   HARD GATE ACCESSIBILITY, DARK MODE & RESPONSIVE MOBILE SHELL
+   ========================================================================= */
+a[href],
+button:not(:disabled),
+summary,
+select:not(:disabled),
+label[for],
+input[type="checkbox"]:not(:disabled),
+input[type="radio"]:not(:disabled),
+[role="button"]:not([aria-disabled="true"]),
+[role="tab"]:not([aria-disabled="true"]),
+[role="checkbox"]:not([aria-disabled="true"]) {
+  cursor: pointer;
+}
+
+button:disabled,
+select:disabled,
+input:disabled,
+textarea:disabled,
+[aria-disabled="true"] {
+  cursor: not-allowed;
+}
+
+:focus-visible {
+  outline: 2.5px solid #C61E2F !important;
+  outline-offset: 2px !important;
+}
+
+body[data-theme="dark"] :focus-visible {
+  outline-color: #FF6B7A !important;
+}
+
+button.kpi-card-metric {
+  width: 100%;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+}
+
+button.summary-edit-link,
+button.summary-view-all-link,
+button.dist-edit-link,
+button.dash-full-map-link,
+button.dash-recent-see-all-link,
+button.auth-forgot-link {
+  background: none;
+  border: none;
+  font-family: inherit;
+  padding: 6px 8px;
+  min-height: 36px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.auth-lang-label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-label);
+}
+
+/* Mobile Sidebar Drawer Trigger & Backdrop */
+.portal-mobile-menu-btn {
+  display: none;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border-card);
+  background: var(--bg-card);
+  color: var(--text-main);
+  font-family: inherit;
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+
+.portal-sidebar-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.55);
+  z-index: 950;
+}
+
+/* Notification Bell Popover */
+.topbar-notif-wrap {
+  position: relative;
+}
+
+.portal-notif-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: 310px;
+  max-width: calc(100vw - 24px);
+  background: var(--bg-card);
+  border: 1px solid var(--border-card);
+  border-radius: 12px;
+  box-shadow: 0 14px 34px rgba(15, 23, 42, 0.16);
+  padding: 12px;
+  z-index: 600;
+}
+
+.portal-notif-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 8px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: 0.84rem;
+  font-weight: 800;
+  color: var(--text-main);
+}
+
+.portal-notif-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.portal-notif-item {
+  width: 100%;
+  text-align: left;
+  padding: 9px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-app);
+  color: var(--text-main);
+  font-family: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.portal-notif-item:hover {
+  border-color: var(--amc-primary);
+}
+
+.settings-role-summary {
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.settings-role-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--bg-app);
+  border: 1px solid var(--border-subtle);
+  font-size: 0.85rem;
+}
+
+/* Light-mode WCAG AA contrast normalization */
+.admin-wiz-tab,
+.bk-sub,
+.metric-box-label,
+.metric-box-hint,
+.card-subheading,
+.view-subtitle,
+.dash-metric-label,
+.dash-metric-caption,
+.rate-label,
+.swatch-hex,
+.swatch-name,
+.act-time,
+.act-sub,
+.bottom-footer-note {
+  color: #475569;
+}
+
+/* Complete Dark Mode Coverage */
+body[data-theme="dark"] {
+  --text-label: #CBD5E1;
+  --amc-soft: rgba(198, 30, 47, 0.16);
+  --amc-soft-border: rgba(255, 107, 122, 0.35);
+}
+
+body[data-theme="dark"] .portal-topbar,
+body[data-theme="dark"] .portal-card,
+body[data-theme="dark"] .dash-metric-card,
+body[data-theme="dark"] .dash-armada-card,
+body[data-theme="dark"] .dash-misi-card,
+body[data-theme="dark"] .dash-recent-trips-card,
+body[data-theme="dark"] .kpi-card-metric,
+body[data-theme="dark"] .metric-card-box,
+body[data-theme="dark"] .booking-filter-card-bar,
+body[data-theme="dark"] .portal-modal-box,
+body[data-theme="dark"] .booking-desk-drawer-panel,
+body[data-theme="dark"] .drawer-section-card,
+body[data-theme="dark"] .rate-stat-card,
+body[data-theme="dark"] .stop-item-card,
+body[data-theme="dark"] .distance-summary-panel,
+body[data-theme="dark"] .fleet-available-card,
+body[data-theme="dark"] .branch-showcase-card,
+body[data-theme="dark"] .branch-quad-item,
+body[data-theme="dark"] .theme-picker-card,
+body[data-theme="dark"] .animation-switch-box,
+body[data-theme="dark"] .notif-row-item,
+body[data-theme="dark"] .portal-notif-popover {
+  background: var(--bg-card) !important;
+  border-color: var(--border-card) !important;
+  color: var(--text-main) !important;
+}
+
+body[data-theme="dark"] .settings-tabs-bar,
+body[data-theme="dark"] .admin-wizard-tabs-bar,
+body[data-theme="dark"] .booking-status-tabs-container,
+body[data-theme="dark"] .dash-recent-filter-pills,
+body[data-theme="dark"] .amc-data-table thead th,
+body[data-theme="dark"] .dash-recent-table thead th,
+body[data-theme="dark"] .cost-breakdown-table,
+body[data-theme="dark"] .sidebar-user-bottom-box,
+body[data-theme="dark"] .settings-bottom-bar {
+  background: #162032 !important;
+  border-color: var(--border-card) !important;
+  color: var(--text-main) !important;
+}
+
+body[data-theme="dark"] .set-tab-btn,
+body[data-theme="dark"] .admin-wiz-tab,
+body[data-theme="dark"] .booking-status-tab-btn,
+body[data-theme="dark"] .dash-pill-btn {
+  color: #CBD5E1 !important;
+}
+
+body[data-theme="dark"] .set-tab-btn.active,
+body[data-theme="dark"] .admin-wiz-tab.active,
+body[data-theme="dark"] .booking-status-tab-btn.active,
+body[data-theme="dark"] .dash-pill-btn.active {
+  background: #273449 !important;
+  color: #FFFFFF !important;
+}
+
+body[data-theme="dark"] input,
+body[data-theme="dark"] select,
+body[data-theme="dark"] textarea,
+body[data-theme="dark"] .form-input-element,
+body[data-theme="dark"] .form-select-element,
+body[data-theme="dark"] .settings-input,
+body[data-theme="dark"] .topbar-search-field,
+body[data-theme="dark"] .topbar-select-field,
+body[data-theme="dark"] .dash-filter-select {
+  background: var(--bg-input) !important;
+  color: #F1F5F9 !important;
+  border-color: var(--border-subtle) !important;
+}
+
+body[data-theme="dark"] .view-main-title,
+body[data-theme="dark"] .card-heading,
+body[data-theme="dark"] .dash-card-title,
+body[data-theme="dark"] .dash-metric-number,
+body[data-theme="dark"] .kpi-metric-hero,
+body[data-theme="dark"] .metric-box-val,
+body[data-theme="dark"] .bk-name,
+body[data-theme="dark"] .bk-when,
+body[data-theme="dark"] .bk-route,
+body[data-theme="dark"] .bk-pkg,
+body[data-theme="dark"] .bk-plate,
+body[data-theme="dark"] .quad-main-val,
+body[data-theme="dark"] .stop-name,
+body[data-theme="dark"] .rate-value,
+body[data-theme="dark"] .dist-total-hero,
+body[data-theme="dark"] .branch-title-text,
+body[data-theme="dark"] .amc-data-table td,
+body[data-theme="dark"] .dash-recent-table td,
+body[data-theme="dark"] .portal-modal-box label,
+body[data-theme="dark"] .portal-modal-box h3 {
+  color: #F1F5F9 !important;
+}
+
+body[data-theme="dark"] .view-subtitle,
+body[data-theme="dark"] .card-subheading,
+body[data-theme="dark"] .bk-sub,
+body[data-theme="dark"] .bk-route b,
+body[data-theme="dark"] .stop-address,
+body[data-theme="dark"] .quad-sub-label,
+body[data-theme="dark"] .metric-box-label,
+body[data-theme="dark"] .metric-box-hint,
+body[data-theme="dark"] .dash-metric-label,
+body[data-theme="dark"] .dash-metric-caption,
+body[data-theme="dark"] .bottom-footer-note {
+  color: #CBD5E1 !important;
+}
+
+/* Mobile & Tablet Responsive Portal Shell */
+@media (max-width: 900px) {
+  body {
+    height: auto;
+    min-height: 100dvh;
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+
+  .portal-app-shell {
+    flex-direction: column;
+    height: auto;
+    min-height: 100dvh;
+    overflow: visible;
+  }
+
+  .portal-mobile-menu-btn {
+    display: inline-flex;
+  }
+
+  .portal-sidebar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    width: 270px;
+    max-width: 84vw;
+    z-index: 1000;
+    transform: translateX(-100%);
+    transition: transform 0.2s ease;
+    box-shadow: 8px 0 30px rgba(15, 23, 42, 0.25);
+  }
+
+  .portal-sidebar.mobile-open {
+    transform: translateX(0);
+  }
+
+  .portal-main-area {
+    width: 100%;
+    min-width: 0;
+    overflow: visible;
+  }
+
+  .portal-topbar {
+    height: auto;
+    min-height: 60px;
+    padding: 10px 14px;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .topbar-right-controls {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .topbar-search-wrapper {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .topbar-search-field {
+    width: 100% !important;
+  }
+
+  .portal-views-canvas {
+    padding: 16px 14px 32px;
+  }
+
+  .view-header-row,
+  .dashboard-filter-bar,
+  .records-filter-controls-right,
+  .table-card-top-bar {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .records-kpi-quad-grid,
+  .dashboard-metrics-quad-grid,
+  .branch-kpi-triple-grid,
+  .dashboard-mid-split-grid,
+  .dispatch-timing-row,
+  .route-map-and-distance-row,
+  .form-row-pair,
+  .appearance-controls-grid {
+    grid-template-columns: 1fr !important;
+  }
+
+  .portal-card [style*="grid-template-columns"] {
+    grid-template-columns: 1fr !important;
+  }
+
+  .topbar-bell-btn,
+  .topbar-avatar-pill,
+  .set-tab-btn,
+  .booking-status-tab-btn,
+  .btn-save-teal,
+  .btn-cancel-flat,
+  .btn-draft-action,
+  .modal-close-btn {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}

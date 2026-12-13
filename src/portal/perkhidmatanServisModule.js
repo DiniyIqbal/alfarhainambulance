@@ -59,12 +59,21 @@ export function renderPerkhidmatanServisView() {
   const container = document.getElementById('perkhidmatanServisDynamicRoot');
   if (!container) return;
 
+  container.innerHTML = '<div style="padding:24px;color:var(--text-label);font-size:0.88rem;">Memuatkan katalog perkhidmatan...</div>';
+  try {
+    getServicePackagesList();
+  } catch (err) {
+    container.innerHTML = '<div class="portal-card" style="padding:20px;color:#991B1B;">Gagal memuatkan katalog servis. <button type="button" id="btnRetryServiceCat" class="btn-draft-action">Cuba semula</button></div>';
+    document.getElementById('btnRetryServiceCat')?.addEventListener('click', () => renderPerkhidmatanServisView());
+    return;
+  }
+
   container.innerHTML = `
     <div class="ps-module-wrapper">
       <!-- Header Row -->
       <div class="ps-header-row">
         <div>
-          <h1 class="ps-main-title">Perkhidmatan &amp; Servis</h1>
+          <h2 class="ps-main-title">Perkhidmatan &amp; Servis</h2>
           <p class="ps-main-subtitle">Urus pakej, alatan dan staf dalam satu tempat.</p>
         </div>
         <button type="button" class="btn-ps-primary" id="btnPsHeaderAction">

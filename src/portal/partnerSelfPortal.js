@@ -46,8 +46,8 @@ const BATCH_LABEL = { Reviewed: 'Menunggu pembayaran', Settled: 'Selesai dibayar
 
 const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const rm = cents => `RM ${(Number(cents || 0) / 100).toFixed(2)}`;
-const when = iso => (iso ? new Date(iso).toLocaleString('ms-MY', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—');
-const day = iso => (iso ? new Date(`${String(iso).slice(0, 10)}T00:00:00`).toLocaleDateString('ms-MY', { day: '2-digit', month: 'short', year: 'numeric' }) : '—');
+const when = iso => (iso ? new Date(iso).toLocaleString('ms-MY', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '-');
+const day = iso => (iso ? new Date(`${String(iso).slice(0, 10)}T00:00:00`).toLocaleDateString('ms-MY', { day: '2-digit', month: 'short', year: 'numeric' }) : '-');
 
 const TONES = {
   good: ['#ECFDF5', '#047857'], warn: ['#FEF3C7', '#B45309'], info: ['#EFF6FF', '#1D4ED8'], bad: ['#FEF2F2', '#B91C1C'], neutral: ['#F1F5F9', '#334155']
@@ -347,7 +347,7 @@ function earningsHtml() {
       <td style="padding:10px;">${rm(l.customer_invoice_cents)}</td>
       <td style="padding:10px;color:#C61E2F;font-weight:700;">${rm(l.commission_amount_cents)}</td>
       <td style="padding:10px;color:#047857;font-weight:800;">${rm(l.partner_share_cents)}</td>
-      <td style="padding:10px;font-size:0.76rem;">${l.settlement_status === 'Pending Customer Payment' ? '—' : net(l) >= 0 ? `HQ bayar ${rm(net(l))}` : `Anda bayar HQ ${rm(-net(l))}`}</td>
+      <td style="padding:10px;font-size:0.76rem;">${l.settlement_status === 'Pending Customer Payment' ? '-' : net(l) >= 0 ? `HQ bayar ${rm(net(l))}` : `Anda bayar HQ ${rm(-net(l))}`}</td>
       <td style="padding:10px;">${badge(LEDGER_LABEL[l.settlement_status] || l.settlement_status, l.settlement_status === 'Settled' ? 'good' : l.settlement_status === 'Voided' ? 'bad' : 'warn')}</td>
     </tr>`).join('')}</tbody></table></div>` : empty('Belum ada trip yang disahkan. Pendapatan muncul di sini selepas HQ mengesahkan trip selesai.');
   const batches = data.batches.length ? `<div style="display:flex;flex-direction:column;gap:10px;">${data.batches.map(b => `
@@ -366,7 +366,7 @@ function earningsHtml() {
 function profileHtml() {
   const c = data.company;
   if (!c) return empty('Profil syarikat tidak dapat dimuatkan.');
-  const row = (k, v) => `<div style="display:flex;gap:12px;padding:8px 0;border-top:1px solid #F1F5F9;font-size:0.84rem;"><span style="width:190px;color:#64748B;flex:none;">${k}</span><span style="font-weight:600;color:#0F172A;">${v || '—'}</span></div>`;
+  const row = (k, v) => `<div style="display:flex;gap:12px;padding:8px 0;border-top:1px solid #F1F5F9;font-size:0.84rem;"><span style="width:190px;color:#64748B;flex:none;">${k}</span><span style="font-weight:600;color:#0F172A;">${v || '-'}</span></div>`;
   return section('Profil syarikat', 'Untuk mengubah butiran, hubungi HQ Al-Farhain.',
     row('Nama syarikat', esc(c.company_name)) + row('Kod rakan', esc(c.company_code)) + row('No. SSM', esc(c.ssm_registration_no)) + row('Permit KKM', esc(c.kkm_permit_no))
     + row('Pengarah', esc(c.director_name)) + row('Emel', esc(c.company_email)) + row('Telefon', esc(c.contact_phone)) + row('Liputan negeri', esc(c.state_coverage))

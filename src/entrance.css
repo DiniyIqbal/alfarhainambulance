@@ -32,7 +32,7 @@
   animation:afi-char .55s cubic-bezier(.2,.8,.2,1) forwards;animation-delay:calc(1.05s + var(--i) * 45ms)}
 .afi-word .acc{color:#1fa39a}
 .afi-sub{margin:12px 0 0;font-size:11px;font-weight:700;letter-spacing:.42em;padding-left:.42em;color:#c61e2f;opacity:0;animation:afi-up .5s ease 1.6s forwards}
-.afi-tag{margin:10px 0 0;max-width:280px;font-size:13px;line-height:1.5;color:#7b8794;opacity:0;animation:afi-up .6s ease 1.85s forwards}
+.afi-tag{margin:10px 0 0;max-width:280px;font-size:13px;line-height:1.5;color:#475569;opacity:0;animation:afi-up .6s ease 1.85s forwards}
 
 .afi-skip{position:absolute;right:14px;bottom:calc(14px + env(safe-area-inset-bottom));padding:10px 14px;border:0;border-radius:10px;
   background:rgba(241,245,249,.95);color:#475569;font:inherit;font-size:14px;cursor:pointer}
@@ -57,7 +57,7 @@
   color:#0b1118;text-align:center;box-shadow:0 24px 60px rgba(0,0,0,.28),0 2px 0 rgba(255,255,255,.6) inset;
   opacity:0;transform:scale(.7) translateY(24px);animation:afe-pop .5s cubic-bezier(.34,1.56,.64,1) .12s forwards}
 .afe-head{display:flex;align-items:center;justify-content:space-between;min-height:44px}
-.afe-brand{display:flex;align-items:center;gap:9px;font-size:19px;font-weight:800;letter-spacing:.04em;color:#1fa39a}
+.afe-brand{display:flex;align-items:center;gap:9px;font-size:19px;font-weight:800;letter-spacing:.04em;color:#0F766E}
 .afe-brand .lg{width:34px;height:34px;display:block}
 .afe-brand .lg img,.afe-brand .lg svg{width:100%;height:100%;object-fit:contain;display:block}
 .afe-close{width:40px;height:40px;margin-right:-6px;border:0;border-radius:50%;background:#f1f5f9;

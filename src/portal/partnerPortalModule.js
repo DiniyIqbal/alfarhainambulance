@@ -709,7 +709,7 @@ const TRIP_LABEL = {
 };
 const OFFER_LABEL = { Offered: 'Menunggu jawapan', Declined: 'Ditolak', Expired: 'Tamat tempoh', Withdrawn: 'Ditarik balik' };
 const rm = cents => `RM ${(Number(cents || 0) / 100).toFixed(2)}`;
-const shortTime = iso => (iso ? new Date(iso).toLocaleString('ms-MY', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—');
+const shortTime = iso => (iso ? new Date(iso).toLocaleString('ms-MY', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '-');
 
 function tripButton(op, offerId, label, style, extra = '') {
   return `<button type="button" class="btn-hq-trip-action" data-op="${op}" data-offer-id="${escapeHtml(offerId)}" ${extra} style="padding:5px 10px;border-radius:7px;font-size:0.73rem;font-weight:700;cursor:pointer;${style}">${label}</button>`;
@@ -986,10 +986,10 @@ const ADJUSTMENT_TYPES_LIVE = [
 ];
 
 function netObligationHtml(l) {
-  if (l.settlement_status === 'Pending Customer Payment') return '—';
+  if (l.settlement_status === 'Pending Customer Payment') return '-';
   if (l.payable_to_partner_cents > 0) return `<span style="color:#047857;font-weight:800;">HQ bayar rakan ${rm(l.payable_to_partner_cents)}</span>`;
   if (l.receivable_from_partner_cents > 0) return `<span style="color:#B45309;font-weight:800;">Tuntut daripada rakan ${rm(l.receivable_from_partner_cents)}</span>`;
-  return '—';
+  return '-';
 }
 
 function renderHqTabKomisenLive() {

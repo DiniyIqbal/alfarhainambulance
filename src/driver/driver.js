@@ -40,9 +40,9 @@ const state = {
   activeMission: {
     code: 'TIADA TUGASAN',
     patientName: 'Tiada pesakit buat masa ini',
-    mobility: '—',
+    mobility: '-',
     pickupLocation: 'Menunggu agihan tugasan daripada HQ',
-    destLocation: '—',
+    destLocation: '-',
     ambulancePlate: 'VPQ 7606',
     branch: 'Kok Lanas HQ',
     driverName: 'Abe Di / Syalihan',
@@ -76,6 +76,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   initChecklists();
   initOdometerTracker();
   initModals();
+  initFieldActions();
+  updateMissionUI();
   renderActiveView();
   await initDriverRealtimeSync();
 });
@@ -116,9 +118,9 @@ function applyDriverModeUI(isPartner, user = null) {
       ...state.activeMission,
       code: assignedOffer?.invoice_number || 'TIADA TUGASAN',
       patientName: assignedOffer?.patient_name || 'Tiada pesakit buat masa ini',
-      mobility: assignedOffer ? 'Katil + Oksigen' : '—',
+      mobility: assignedOffer ? 'Katil + Oksigen' : '-',
       pickupLocation: assignedOffer?.pickup_full_address || 'Menunggu tawaran tugasan daripada HQ',
-      destLocation: assignedOffer?.dropoff_full_address || '—',
+      destLocation: assignedOffer?.dropoff_full_address || '-',
       ambulancePlate: assignedOffer?.assigned_plate || 'DDU 8892',
       branch: 'MediCare Ambulance (Kota Bharu)',
       driverName: 'Mohd Hafizuddin bin Razak',
@@ -145,9 +147,9 @@ function applyDriverModeUI(isPartner, user = null) {
       ...state.activeMission,
       code: 'TIADA TUGASAN',
       patientName: 'Tiada pesakit buat masa ini',
-      mobility: '—',
+      mobility: '-',
       pickupLocation: 'Menunggu agihan tugasan daripada HQ',
-      destLocation: '—',
+      destLocation: '-',
       ambulancePlate: actualPlate,
       branch: branchLabel,
       driverName: actualName,
@@ -234,11 +236,11 @@ async function syncDriverStepStatus(statusLabel) {
   try {
     const res = await updateBookingStatusInSupabase(state.activeMission.code, statusLabel);
     if (res && res.success === false) {
-      showDriverToast('⚠️ Disimpan secara tempatan — semak sambungan rangkaian anda.');
+      showDriverToast('Disimpan secara tempatan, sila semak sambungan rangkaian anda.');
     }
   } catch (err) {
     console.warn('Driver status sync error:', err);
-    showDriverToast('⚠️ Disimpan secara tempatan — sambungan pelayan terganggu.');
+    showDriverToast('Disimpan secara tempatan kerana sambungan pelayan terganggu.');
   }
 }
 
@@ -529,17 +531,78 @@ function updateMissionUI() {
   const m = state.activeMission;
   if (!m) return;
 
+  const isEmpty = !m.code || m.code === 'TIADA TUGASAN';
+  const pickupCity = isEmpty ? '-' : (m.pickupLocation || '-').split(',')[0].trim();
+  const destCity = isEmpty ? '-' : (m.destLocation || '-').split(',')[0].trim();
+
   // Update Mission Code on all matching elements
   document.querySelectorAll('.driver-mission-code, .driver-card-title, .driver-hero-task-tag span:last-child').forEach(el => {
+    if (el.id === 'driverNextMissionCode') {
+      el.textContent = isEmpty ? 'Tiada tugasan' : m.code;
+      return;
+    }
+    if (el.id === 'rekodLatestCode') {
+      return;
+    }
     if (el.textContent.includes('AMC-') || el.classList.contains('driver-mission-code')) {
-      el.textContent = m.code;
+      el.textContent = isEmpty ? 'Tiada tugasan' : m.code;
     }
   });
 
+  const nextMetaEl = document.getElementById('driverNextMissionMeta');
+  if (nextMetaEl) {
+    nextMetaEl.textContent = isEmpty
+      ? 'Menunggu agihan daripada HQ'
+      : `${m.patientName || 'Pesakit AMC'} - ${m.mobility || '-'}`;
+  }
+
+  const nextPriorityEl = document.getElementById('driverNextMissionPriority');
+  if (nextPriorityEl) {
+    nextPriorityEl.textContent = isEmpty ? 'Sedia' : (m.status || 'Aktif');
+  }
+
+  const nextPickupEl = document.getElementById('driverNextPickupCity');
+  if (nextPickupEl) nextPickupEl.textContent = pickupCity;
+
+  const nextDestEl = document.getElementById('driverNextDestCity');
+  if (nextDestEl) nextDestEl.textContent = destCity;
+
+  const screen05DestEl = document.getElementById('screen05DestName');
+  if (screen05DestEl) screen05DestEl.textContent = isEmpty ? '-' : (m.destLocation || '-');
+
+  const odoStartDisplayEl = document.getElementById('odometerStartDisplay');
+  if (odoStartDisplayEl) {
+    odoStartDisplayEl.textContent = m.odometerStart ? `${m.odometerStart} km` : '0 km';
+  }
+
+  const completedCountEl = document.getElementById('driverSummaryCompletedCount');
+  if (completedCountEl) {
+    completedCountEl.textContent = state.currentStep >= 8 && !isEmpty ? '1' : '0';
+  }
+
+  const pendingCountEl = document.getElementById('driverSummaryPendingCount');
+  if (pendingCountEl) {
+    pendingCountEl.textContent = !isEmpty && state.currentStep < 8 ? '1' : '0';
+  }
+
+  const rekodCodeEl = document.getElementById('rekodLatestCode');
+  const rekodMetaEl = document.getElementById('rekodLatestMeta');
+  const rekodStatusEl = document.getElementById('rekodLatestStatus');
+  const rekodDistEl = document.getElementById('rekodLatestDist');
+  const rekodEndTimeEl = document.getElementById('rekodLatestEndTime');
+  if (rekodCodeEl && !isEmpty && state.currentStep >= 8) {
+    rekodCodeEl.textContent = m.code;
+    if (rekodMetaEl) rekodMetaEl.textContent = `${m.patientName || 'Pesakit AMC'} - ${m.ambulancePlate || '-'}`;
+    if (rekodStatusEl) rekodStatusEl.textContent = m.status || 'Selesai';
+    if (rekodDistEl) rekodDistEl.textContent = `${m.recordedDistance || 0} km`;
+    const handoverVal = document.getElementById('handoverTimeInput')?.value;
+    if (rekodEndTimeEl) rekodEndTimeEl.textContent = handoverVal || '-';
+  }
+
   // Update Route Cities & Labels
   document.querySelectorAll('.driver-preview-route-city').forEach((el, idx) => {
-    if (idx === 0) el.textContent = m.pickupLocation.split(',')[0].trim();
-    if (idx === 1) el.textContent = m.destLocation.split(',')[0].trim();
+    if (idx === 0) el.textContent = pickupCity;
+    if (idx === 1) el.textContent = destCity;
   });
 
   // Update Patient Details
@@ -596,11 +659,48 @@ function showDriverToast(msg) {
 
 let driverSyncHeartbeat = null;
 
+function setDriverSyncBanner(mode, message) {
+  const banner = document.getElementById('driverSyncStatusBanner');
+  if (!banner) return;
+  if (mode === 'idle') {
+    banner.hidden = true;
+    banner.textContent = '';
+    banner.classList.remove('is-error', 'is-loading');
+    return;
+  }
+  banner.hidden = false;
+  banner.classList.toggle('is-error', mode === 'error');
+  banner.classList.toggle('is-loading', mode === 'loading');
+  if (mode === 'error') {
+    banner.innerHTML = '';
+    const textSpan = document.createElement('span');
+    textSpan.textContent = message || 'Gagal menyegerakkan tugasan dari HQ.';
+    const retryBtn = document.createElement('button');
+    retryBtn.type = 'button';
+    retryBtn.className = 'driver-sync-retry-btn';
+    retryBtn.textContent = 'Cuba semula';
+    retryBtn.addEventListener('click', () => {
+      initDriverRealtimeSync();
+    });
+    banner.appendChild(textSpan);
+    banner.appendChild(retryBtn);
+  } else {
+    banner.textContent = message || 'Menyegerakkan tugasan terkini daripada HQ...';
+  }
+}
+
 async function initDriverRealtimeSync() {
   // 1. Initial fetch of active mission
-  const initial = await fetchActiveMissionForDriver(state.activeMission.ambulancePlate);
-  if (initial) {
-    applyBookingToDriverState(initial, false);
+  setDriverSyncBanner('loading', 'Menyegerakkan tugasan terkini daripada HQ...');
+  try {
+    const initial = await fetchActiveMissionForDriver(state.activeMission.ambulancePlate);
+    if (initial) {
+      applyBookingToDriverState(initial, false);
+    }
+    setDriverSyncBanner('idle');
+  } catch (err) {
+    console.warn('[Driver Sync] Initial mission fetch failed:', err);
+    setDriverSyncBanner('error', 'Sambungan HQ terganggu buat sementara waktu.');
   }
 
   // 2. Subscribe to unified sync (Patient Portal <-> Admin Portal <-> Driver Portal)
@@ -877,6 +977,99 @@ function updateHeaderTitle(step) {
   if (headerTitleEl) headerTitleEl.textContent = titles[step] || 'Tugasan Lapangan';
 }
 
+function initFieldActions() {
+  const bellBtn = document.getElementById('driverBellBtn');
+  if (bellBtn) {
+    bellBtn.addEventListener('click', () => {
+      playClickSound();
+      const hasTask = state.activeMission?.code && state.activeMission.code !== 'TIADA TUGASAN';
+      if (hasTask) {
+        switchTab('tugasan');
+        showDriverToast(`Tugasan aktif: ${state.activeMission.code}`);
+      } else {
+        showDriverToast('Tiada notifikasi tugasan baharu setakat ini.');
+      }
+    });
+  }
+
+  const photoBtn = document.getElementById('btnAttachDriverPhoto');
+  const photoInput = document.getElementById('driverPhotoAttachmentInput');
+  if (photoBtn && photoInput) {
+    photoBtn.addEventListener('click', () => {
+      playClickSound();
+      photoInput.click();
+    });
+    photoInput.addEventListener('change', () => {
+      const file = photoInput.files?.[0];
+      if (file) {
+        showDriverToast(`Foto "${file.name}" dilampirkan untuk tugasan ini.`);
+      }
+    });
+  }
+
+  const screen05NavBtn = document.getElementById('btnScreen05OpenNav');
+  if (screen05NavBtn) {
+    screen05NavBtn.addEventListener('click', () => {
+      playClickSound();
+      const dest = state.activeMission?.destLocation;
+      if (!dest || dest === '-') {
+        showDriverToast('Tiada destinasi tugasan aktif untuk navigasi.');
+        return;
+      }
+      const mapsUrl = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(dest)}`;
+      window.open(mapsUrl, '_blank', 'noopener,noreferrer');
+    });
+  }
+
+  const extraStopBtn = document.getElementById('btnRequestExtraStop');
+  if (extraStopBtn) {
+    extraStopBtn.addEventListener('click', () => {
+      playAlertSound();
+      openModal('modalReportIssue');
+      const reportTextarea = document.querySelector('#modalReportIssue textarea');
+      if (reportTextarea && !reportTextarea.value.trim()) {
+        reportTextarea.value = 'Permohonan perhentian tambahan / perubahan laluan: ';
+        reportTextarea.focus();
+      }
+    });
+  }
+
+  const rekodTabBtns = document.querySelectorAll('.driver-rekod-tab-btn');
+  const rekodPanels = document.querySelectorAll('[data-rekod-panel]');
+  rekodTabBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      playClickSound();
+      const targetTab = btn.dataset.rekodTab;
+      rekodTabBtns.forEach((b) => {
+        const isActive = b === btn;
+        b.classList.toggle('active', isActive);
+        b.setAttribute('aria-selected', isActive ? 'true' : 'false');
+      });
+      rekodPanels.forEach((panel) => {
+        panel.hidden = panel.dataset.rekodPanel !== targetTab;
+      });
+    });
+  });
+
+  const summaryBtn = document.getElementById('btnViewMissionSummary');
+  const summaryDetail = document.getElementById('driverMissionSummaryDetail');
+  if (summaryBtn && summaryDetail) {
+    summaryBtn.addEventListener('click', () => {
+      playClickSound();
+      const willShow = summaryDetail.hidden;
+      summaryDetail.hidden = !willShow;
+      summaryBtn.textContent = willShow ? 'Tutup ringkasan tugasan' : 'Lihat ringkasan tugasan ›';
+      if (willShow) {
+        const m = state.activeMission || {};
+        const isEmpty = !m.code || m.code === 'TIADA TUGASAN';
+        summaryDetail.textContent = isEmpty
+          ? 'Tiada rekod tugasan aktif atau selesai dalam sesi semasa.'
+          : `Kod: ${m.code} | Pesakit: ${m.patientName || '-'} | Ambil: ${m.pickupLocation || '-'} | Destinasi: ${m.destLocation || '-'} | Jarak: ${m.recordedDistance || 0} km`;
+      }
+    });
+  }
+}
+
 // =====================================================================
 // 8. MODAL CONTROLS
 // =====================================================================
@@ -886,6 +1079,12 @@ function initModals() {
       playClickSound();
       document.querySelectorAll('.driver-modal-overlay').forEach((m) => m.classList.remove('show'));
     });
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      document.querySelectorAll('.driver-modal-overlay.show').forEach((m) => m.classList.remove('show'));
+    }
   });
 
   const btnConfirmDecline = document.getElementById('btnConfirmDecline');
