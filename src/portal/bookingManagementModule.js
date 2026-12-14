@@ -710,7 +710,7 @@ export function renderBookingDetailDrawer(booking) {
   lastRenderedDrawerSig = getBookingSyncSig(booking);
   const custStatus = deriveCustomerStatus(booking);
   const isPending = custStatus.code === 'menunggu_kelulusan';
-  const isApproved = custStatus.code === 'menunggu_agihan' || custStatus.code === 'dijadualkan';
+  const isApproved = ['menunggu_agihan', 'ditugaskan', 'dijadualkan'].includes(custStatus.code);
   const isEnRoute = ['menuju_pengambilan', 'tiba_pengambilan', 'menuju_destinasi'].includes(custStatus.code);
   const isCompleted = custStatus.code === 'selesai';
 

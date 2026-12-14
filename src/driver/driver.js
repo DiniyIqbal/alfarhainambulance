@@ -9,11 +9,13 @@ import {
   signOutUser,
   getSupabaseClient,
   updateBookingStatusInSupabase,
+  appendDriverAuditNote,
   fetchActiveMissionForDriver,
   subscribeToUnifiedSync,
   createLiveSyncHeartbeat,
   DEMO_MODE
 } from '../services/supabaseClient.js';
+import { createInAppNotification } from '../services/bookingManagementService.js';
 import { playSuccessChime, playClickSound, playEmergencyAlertSiren as playAlertSound } from '../utils/soundFx.js';
 import { createGoogleAmcMap } from '../services/googleMapsService.js';
 import {
@@ -181,6 +183,13 @@ async function enforceDriverRole() {
     return false;
   }
 
+  // Partner drivers work through the HQ portal's server-backed partner view;
+  // this screen's partner mode only runs on local demo data.
+  if (!DEMO_MODE && role === 'partner_driver') {
+    window.location.replace('/portal.html');
+    return false;
+  }
+
   if (user) {
     const isPartner = role === 'partner_driver' || (DEMO_MODE && (user.email || '').toLowerCase().includes('medicare'));
     applyDriverModeUI(isPartner, user);
@@ -236,12 +245,36 @@ async function syncDriverStepStatus(statusLabel) {
   try {
     const res = await updateBookingStatusInSupabase(state.activeMission.code, statusLabel);
     if (res && res.success === false) {
-      showDriverToast('Disimpan secara tempatan, sila semak sambungan rangkaian anda.');
+      showDriverToast('Status tidak sampai ke HQ. Memuat semula tugasan daripada pelayan...');
+      await reloadMissionFromServer();
     }
   } catch (err) {
     console.warn('Driver status sync error:', err);
-    showDriverToast('Disimpan secara tempatan kerana sambungan pelayan terganggu.');
+    showDriverToast('Sambungan terganggu. Status belum dihantar ke HQ.');
+    await reloadMissionFromServer();
   }
+}
+
+// Re-read the mission from the database so a rejected write cannot leave the
+// driver on a step that HQ and the patient never saw.
+async function reloadMissionFromServer() {
+  try {
+    const fresh = await fetchActiveMissionForDriver(state.activeMission.ambulancePlate);
+    if (fresh) applyBookingToDriverState(fresh, false);
+    else clearMission();
+  } catch (e) { /* keep the current view */ }
+}
+
+function clearMission() {
+  state.activeMission = {
+    ...state.activeMission,
+    code: 'TIADA TUGASAN',
+    status: 'Menunggu penerimaan',
+    tripStatus: ''
+  };
+  state.currentStep = 2;
+  updateMissionUI();
+  renderActiveView();
 }
 
 function initStepActions() {
@@ -516,10 +549,15 @@ function syncStepWithStatus(status, tripStatus = '') {
     state.currentStep = 7;
   } else if (tNorm === 'en_route_destination' || norm.includes('transit') || norm.includes('menuju hospital') || norm.includes('ke hospital')) {
     state.currentStep = 6;
-  } else if (tNorm === 'arrived_pickup' || norm.includes('lokasi') || norm.includes('scene') || norm.includes('tiba di pengambilan')) {
+  } else if (tNorm === 'arrived_pickup') {
     state.currentStep = 5;
-  } else if (tNorm === 'en_route_pickup' || norm.includes('menuju') || norm.includes('en route')) {
+  } else if (tNorm === 'en_route_pickup') {
     state.currentStep = 4;
+  } else if (norm.includes('menuju') || norm.includes('en route')) {
+    // "Menuju Lokasi" contains "lokasi" but means still travelling to pickup.
+    state.currentStep = 4;
+  } else if (norm.includes('lokasi') || norm.includes('scene') || norm.includes('tiba di pengambilan')) {
+    state.currentStep = 5;
   } else if (norm.includes('diterima') || norm.includes('accepted')) {
     state.currentStep = 3;
   } else {
@@ -614,7 +652,18 @@ function updateMissionUI() {
   });
 }
 
+function isTerminalBooking(b) {
+  const st = String(b.status || '').toLowerCase();
+  const bk = String(b.booking_status || b.bookingStatus || '').toLowerCase();
+  return ['cancelled', 'ditolak', 'dibatalkan', 'rejected'].includes(st) || ['cancelled', 'rejected'].includes(bk);
+}
+
 function applyBookingToDriverState(booking, autoSwitch = false) {
+  if (isTerminalBooking(booking)) {
+    const inv = booking.invoice_number || booking.invoiceNumber;
+    if (!inv || inv === state.activeMission.code) clearMission();
+    return;
+  }
   const code = booking.invoice_number || booking.invoiceNumber || 'AMC-1043';
   state.activeMission = {
     ...state.activeMission,
@@ -722,7 +771,7 @@ async function initDriverRealtimeSync() {
     onUpdateBooking: (updatedBooking) => {
       const inv = updatedBooking.invoice_number || updatedBooking.invoiceNumber;
       const assignedPlate = (updatedBooking.plate_number || updatedBooking.plateNumber || '').toUpperCase().trim();
-      const myPlate = (state.activeMission.ambulancePlate || 'VPQ 7606').toUpperCase().trim();
+      const myPlate = (state.activeMission.ambulancePlate || '').toUpperCase().trim();
       const bStatus = (updatedBooking.booking_status || '').toLowerCase();
       const isCancelledOrRejected = bStatus === 'cancelled' || bStatus === 'rejected';
       const isAssignedToMe = (updatedBooking.assignment_status === 'assigned' || Boolean(assignedPlate)) &&
@@ -1089,21 +1138,62 @@ function initModals() {
 
   const btnConfirmDecline = document.getElementById('btnConfirmDecline');
   if (btnConfirmDecline) {
-    btnConfirmDecline.addEventListener('click', () => {
-      playAlertSound();
+    btnConfirmDecline.addEventListener('click', async () => {
+      const code = state.activeMission.code;
+      if (!code || code === 'TIADA TUGASAN') return;
+      const modal = document.getElementById('modalDeclineReason');
+      const reason = modal?.querySelector('select')?.value || 'Tiada sebab dinyatakan';
+      const note = modal?.querySelector('textarea')?.value?.trim() || '';
+      btnConfirmDecline.disabled = true;
+      const ok = await notifyHqFromDriver(code, 'decline', 'Pemandu menolak tugasan', [reason, note].filter(Boolean).join(' - '));
+      btnConfirmDecline.disabled = false;
+      if (ok) playAlertSound();
       document.querySelectorAll('.driver-modal-overlay').forEach((m) => m.classList.remove('show'));
-      alert('Tugasan ditolak. HQ telah dimaklumkan.');
+      showDriverToast(ok
+        ? 'Penolakan dihantar kepada HQ. Tunggu HQ mengagihkan semula.'
+        : 'Penolakan gagal dihantar. Hubungi HQ terus.');
     });
   }
 
   const btnSubmitReport = document.getElementById('btnSubmitReport');
   if (btnSubmitReport) {
-    btnSubmitReport.addEventListener('click', () => {
-      playSuccessChime();
+    btnSubmitReport.addEventListener('click', async () => {
+      const code = state.activeMission.code;
+      const text = document.querySelector('#modalReportIssue textarea')?.value?.trim() || '';
+      if (!code || code === 'TIADA TUGASAN') {
+        showDriverToast('Tiada tugasan aktif untuk dikaitkan dengan laporan ini.');
+        return;
+      }
+      if (!text) {
+        showDriverToast('Sila terangkan isu sebelum menghantar.');
+        return;
+      }
+      btnSubmitReport.disabled = true;
+      const ok = await notifyHqFromDriver(code, 'issue', 'Pemandu melaporkan isu', text);
+      btnSubmitReport.disabled = false;
+      if (ok) {
+        playSuccessChime();
+        const ta = document.querySelector('#modalReportIssue textarea');
+        if (ta) ta.value = '';
+      }
       document.querySelectorAll('.driver-modal-overlay').forEach((m) => m.classList.remove('show'));
-      alert('Laporan isu telah dihantar kepada Pusat Operasi.');
+      showDriverToast(ok ? 'Laporan isu dihantar kepada HQ.' : 'Laporan gagal dihantar. Hubungi HQ terus.');
     });
   }
+}
+
+async function notifyHqFromDriver(code, kind, title, detail) {
+  const res = await appendDriverAuditNote(code, { action: kind === 'decline' ? 'driver_declined' : 'driver_issue', note: detail });
+  if (!res.success) return false;
+  createInAppNotification({
+    bookingRef: code,
+    recipientEmail: 'admin',
+    recipientRole: 'admin',
+    title: `${title}: ${code}`,
+    message: detail || title,
+    notificationType: kind === 'decline' ? 'DRIVER_DECLINED' : 'DRIVER_ISSUE'
+  });
+  return true;
 }
 
 function openModal(id) {

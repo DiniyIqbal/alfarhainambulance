@@ -447,7 +447,7 @@ function renderCards() {
   // Compute tab counts
   const aktifList = cachedBookings.filter(b => {
     const s = deriveCustomerStatus(b).code;
-    return ['menunggu_kelulusan', 'menunggu_agihan', 'dijadualkan', 'menuju_pengambilan', 'tiba_pengambilan', 'menuju_destinasi'].includes(s);
+    return ['menunggu_kelulusan', 'menunggu_agihan', 'ditugaskan', 'dijadualkan', 'menuju_pengambilan', 'tiba_pengambilan', 'menuju_destinasi'].includes(s);
   });
 
   const sejarahList = cachedBookings.filter(b => {
@@ -519,7 +519,7 @@ function renderCards() {
     const canTrack = isAssigned && ['menuju_pengambilan', 'tiba_pengambilan', 'menuju_destinasi'].includes(custStatus.code);
 
     const isPending = custStatus.code === 'menunggu_kelulusan';
-    const isApproved = custStatus.code === 'menunggu_agihan' || custStatus.code === 'dijadualkan';
+    const isApproved = ['menunggu_agihan', 'ditugaskan', 'dijadualkan'].includes(custStatus.code);
     const isTerminal = ['ditolak', 'dibatalkan', 'selesai'].includes(custStatus.code);
     const isPaid = (b.payment_status || b.paymentStatus || 'unpaid').toLowerCase() === 'paid';
     const canPayOnline = !isPending && !isTerminal && !isPaid;
@@ -671,7 +671,7 @@ export function openCustomerBookingDetails(booking) {
   const canTrack = isAssigned && ['menuju_pengambilan', 'tiba_pengambilan', 'menuju_destinasi'].includes(custStatus.code);
 
   const isPending = custStatus.code === 'menunggu_kelulusan';
-  const isApproved = custStatus.code === 'menunggu_agihan' || custStatus.code === 'dijadualkan';
+  const isApproved = ['menunggu_agihan', 'ditugaskan', 'dijadualkan'].includes(custStatus.code);
 
   // Schedule Display
   const isSched = Boolean(booking.is_scheduled || booking.isScheduled);

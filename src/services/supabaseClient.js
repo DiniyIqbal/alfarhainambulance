@@ -672,6 +672,22 @@ export async function updateBookingStatusInSupabase(invoiceNumber, newStatus, ex
     if (mappedTripStatus === 'completed') fieldsToUpdate.completed_at = nowIso;
     if (extraData.payment_status) fieldsToUpdate.payment_status = extraData.payment_status;
 
+    // audit_trail is append-only for browser roles, so read the stored trail
+    // first and send it back with one extra entry. If the read fails, skip it.
+    try {
+      const { data: cur } = await supabase
+        .from('ambulance_bookings')
+        .select('audit_trail')
+        .eq('invoice_number', invoiceNumber)
+        .maybeSingle();
+      if (cur && Array.isArray(cur.audit_trail)) {
+        fieldsToUpdate.audit_trail = [
+          ...cur.audit_trail,
+          { at: nowIso, by: 'driver', action: 'driver_status', status: newStatus, trip_status: mappedTripStatus || null }
+        ];
+      }
+    } catch (e) { /* audit is best effort */ }
+
     let { data, error } = await supabase
       .from('ambulance_bookings')
       .update(fieldsToUpdate)
@@ -679,6 +695,7 @@ export async function updateBookingStatusInSupabase(invoiceNumber, newStatus, ex
       .select();
 
     if (error && (
+      error.message.includes('audit_trail') ||
       error.message.includes('payment_status') ||
       error.message.includes('trip_status') ||
       error.message.includes('completed_at') ||
@@ -694,9 +711,45 @@ export async function updateBookingStatusInSupabase(invoiceNumber, newStatus, ex
     }
 
     if (error) return { success: false, error: error.message };
-    const finalRow = (Array.isArray(data) && data[0]) ? data[0] : updatePayload;
+    // RLS silently blocks an update on a booking that is not this driver's:
+    // no error, zero rows. That is a failure, not a success.
+    if (!Array.isArray(data) || data.length === 0) {
+      return { success: false, error: 'Kemas kini tidak diterima oleh pelayan.' };
+    }
+    const finalRow = data[0];
     saveLocalBookingCache(finalRow, { force: true });
     return { success: true, data: finalRow };
+  } catch (err) {
+    return { success: false, error: err.message };
+  }
+}
+
+// Driver -> HQ note (decline / issue report). Appends to the booking's
+// audit_trail, which a driver is allowed to extend but never rewrite.
+export async function appendDriverAuditNote(invoiceNumber, entry = {}) {
+  const nowIso = new Date().toISOString();
+  const record = { at: nowIso, by: 'driver', ...entry };
+  const supabase = getSupabaseClient();
+  if (!supabase) return { success: true, offline: true };
+  try {
+    const { data: cur, error: readErr } = await supabase
+      .from('ambulance_bookings')
+      .select('audit_trail')
+      .eq('invoice_number', invoiceNumber)
+      .maybeSingle();
+    if (readErr) return { success: false, error: readErr.message };
+    if (!cur) return { success: false, error: 'Tempahan tidak ditemui.' };
+    const trail = Array.isArray(cur.audit_trail) ? cur.audit_trail : [];
+    const { data, error } = await supabase
+      .from('ambulance_bookings')
+      .update({ audit_trail: [...trail, record], updated_at: nowIso })
+      .eq('invoice_number', invoiceNumber)
+      .select('invoice_number');
+    if (error) return { success: false, error: error.message };
+    if (!Array.isArray(data) || data.length === 0) {
+      return { success: false, error: 'Tidak dibenarkan atau tempahan tidak lagi ditugaskan kepada anda.' };
+    }
+    return { success: true };
   } catch (err) {
     return { success: false, error: err.message };
   }
@@ -712,17 +765,27 @@ export async function fetchActiveMissionForDriver(plateNumber = 'VPQ 7606') {
       const { data, error } = await supabase
         .from('ambulance_bookings')
         .select('*')
-        .neq('status', 'Selesai')
-        .neq('status', 'Cancelled')
-        .neq('status', 'Ditolak')
-        .neq('status', 'Dibatalkan')
         .order('created_at', { ascending: false })
-        .limit(1);
+        .limit(50);
 
-      if (!error && data && data.length > 0) {
-        return data[0];
+      if (!error) {
+        // Filter terminal states client-side: a SQL .neq() drops NULL-status
+        // rows and cannot see booking_status / trip_status.
+        const open = (data || []).slice().reverse().filter(b => {
+          const st = String(b.status || '').toLowerCase();
+          const bk = String(b.booking_status || '').toLowerCase();
+          const tr = String(b.trip_status || '').toLowerCase();
+          return !['selesai', 'completed', 'cancelled', 'ditolak', 'dibatalkan', 'rejected'].includes(st)
+            && !['cancelled', 'rejected'].includes(bk)
+            && tr !== 'completed';
+        });
+        // A trip already under way wins; otherwise the oldest waiting job.
+        const inProgress = open.find(b => {
+          const tr = String(b.trip_status || '').toLowerCase();
+          return tr && tr !== 'not_started';
+        });
+        return inProgress || open[0] || null; // authoritative: null = nothing assigned
       }
-      if (!error) return null; // authoritative: no mission assigned to this driver
     } catch (e) {
       console.warn('Notice fetching driver mission from Supabase:', e);
     }

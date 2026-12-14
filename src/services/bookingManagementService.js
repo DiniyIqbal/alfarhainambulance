@@ -47,6 +47,16 @@ export const CUSTOMER_STATUS = {
     stepIndex: 2,
     description: 'Tempahan disahkan. HQ sedang mengagihkan ambulans dan krew perubatan.'
   },
+  DITUGASKAN: {
+    code: 'ditugaskan',
+    label: 'Ditugaskan',
+    badgeClass: 'badge-blue',
+    badgeBg: '#DBEAFE',
+    badgeColor: '#1E40AF',
+    icon: '🚐',
+    stepIndex: 2,
+    description: 'Ambulans dan pemandu telah ditetapkan. Pemandu akan bergerak ke lokasi pengambilan.'
+  },
   DIJADUALKAN: {
     code: 'dijadualkan',
     label: 'Dijadualkan',
@@ -173,7 +183,7 @@ export function deriveCustomerStatus(booking) {
     }
     if (
       tStatus === 'en_route_pickup' ||
-      tStatus === 'dispatched' ||
+      // "Dispatched" is the legacy label set at assignment; the trip has not started yet.
       tStatus === 'menuju pengambilan' ||
       tStatus === 'menuju lokasi'
     ) {
@@ -189,7 +199,8 @@ export function deriveCustomerStatus(booking) {
       return CUSTOMER_STATUS.DIJADUALKAN;
     }
 
-    return CUSTOMER_STATUS.DILULUSKAN_MENUNGGU_AGIHAN;
+    // A vehicle is on the booking and the trip has not started.
+    return CUSTOMER_STATUS.DITUGASKAN;
   }
 
   return CUSTOMER_STATUS.MENUNGGU_KELULUSAN;
@@ -1811,7 +1822,7 @@ export function calculateAdminDashboardKpis(bookings = [], branchFilter = 'all')
 
     if (custStatus.code === 'menunggu_kelulusan') {
       pendingApproval++;
-    } else if (custStatus.code === 'menunggu_agihan' || custStatus.code === 'dijadualkan') {
+    } else if (['menunggu_agihan', 'ditugaskan', 'dijadualkan'].includes(custStatus.code)) {
       approved++;
     } else if (['menuju_pengambilan', 'tiba_pengambilan', 'menuju_destinasi'].includes(custStatus.code)) {
       ongoing++;
@@ -1861,7 +1872,7 @@ export function filterBookingsList(bookings = [], {
   } else if (tab === 'aktif') {
     filtered = filtered.filter(b => {
       const s = deriveCustomerStatus(b).code;
-      return ['menunggu_kelulusan', 'menunggu_agihan', 'dijadualkan', 'menuju_pengambilan', 'tiba_pengambilan', 'menuju_destinasi'].includes(s);
+      return ['menunggu_kelulusan', 'menunggu_agihan', 'ditugaskan', 'dijadualkan', 'menuju_pengambilan', 'tiba_pengambilan', 'menuju_destinasi'].includes(s);
     });
   } else if (tab === 'selesai') {
     filtered = filtered.filter(b => deriveCustomerStatus(b).code === 'selesai');
@@ -1955,9 +1966,10 @@ export function createInAppNotification({
   notificationType = 'GENERAL'
 }) {
   const notif = {
-    id: `notif_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
-    booking_id: bookingId,
-    booking_ref: bookingRef,
+    id: (typeof crypto !== 'undefined' && crypto.randomUUID) ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); }),
+    // booking_id is a UUID foreign key; a human reference (AMC-...) would be rejected.
+    booking_id: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(bookingId || '')) ? bookingId : null,
+    booking_ref: bookingRef || '-',
     recipient_email: (recipientEmail || 'all').toLowerCase().trim(),
     recipient_role: recipientRole,
     title,
