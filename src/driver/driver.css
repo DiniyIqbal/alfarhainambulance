@@ -724,7 +724,7 @@ body.driver-body {
   background-color: var(--driver-red);
   border-color: var(--driver-red);
   color: #FFFFFF;
-  box-shadow: 0 0 10px rgba(198, 30, 47, 0.4);
+  box-shadow: 0 2px 6px rgba(198, 30, 47, 0.3);
 }
 
 .driver-step-dot.done {
@@ -1172,24 +1172,6 @@ body.driver-body {
 .driver-pill-check {
   font-size: 0.9rem;
   font-weight: 900;
-}
-
-.driver-hero-duty {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 0.82rem;
-  font-weight: 700;
-  color: #FFFFFF;
-  margin-top: 4px;
-}
-
-.driver-duty-indicator {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background-color: #10B981;
-  box-shadow: 0 0 8px #10B981;
 }
 
 .driver-hero-right {
@@ -1774,3 +1756,23 @@ button.driver-card-btn {
   }
 }
 
+
+
+/* ---- Brand lockup in the top bar (emblem + wordmark) ---- */
+.driver-nav-brand-wrap { gap: 8px; }
+.driver-top-emblem { height: 35px; width: auto; flex-shrink: 0; }
+.driver-top-wordmark { display: flex; flex-direction: column; line-height: 1.1; }
+.driver-top-wordmark strong { font-size: 1.05rem; font-weight: 900; color: #1AA39C; letter-spacing: 0.01em; }
+.driver-top-wordmark small { font-size: 0.66rem; font-weight: 700; color: var(--driver-text-muted); letter-spacing: 0.04em; text-transform: uppercase; }
+
+/* The [hidden] attribute must beat the banner's display:flex */
+.driver-sync-banner[hidden] { display: none; }
+
+/* Van cut-out sits on the red hero card */
+.driver-hero-van-image { object-position: right center; filter: drop-shadow(0 8px 10px rgba(0, 0, 0, 0.28)); }
+.driver-vehicle-thumb { width: 96px; height: auto; }
+
+/* Stage banner without its own title now only carries code + status */
+.driver-stage-hero { padding-bottom: 16px; }
+
+.driver-hero-card .driver-hero-link-btn { background: transparent !important; box-shadow: none !important; color: #FFFFFF !important; }

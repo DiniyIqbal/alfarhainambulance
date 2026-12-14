@@ -62,7 +62,8 @@
     <header class="driver-top-nav" id="driverTopNav">
       <!-- On Utama tab: Full clinic branding with 24h badge -->
       <div class="driver-nav-brand-wrap" id="driverNavBrand">
-        <img src="/amc_logo.svg" alt="Poliklinik Al-Farhain 24 Jam" class="driver-top-logo" width="140" height="36">
+        <img src="/al-farhain-emblem.png" alt="" class="driver-top-emblem" width="26" height="35">
+        <span class="driver-top-wordmark"><strong>Al-Farhain</strong><small>Poliklinik 24 Jam</small></span>
       </div>
 
       <!-- On sub-screens: Back arrow and step title -->
@@ -130,20 +131,15 @@
             <div class="driver-hero-left">
               <span class="driver-hero-subtag">AMBULANS ANDA</span>
               <h2 class="driver-hero-plate">VPQ 7606</h2>
-              
+
               <div class="driver-hero-pill-ready">
                 <span class="driver-pill-check">✓</span>
-                <span>Bersedia</span>
-              </div>
-              
-              <div class="driver-hero-duty">
-                <span class="driver-duty-indicator"></span>
-                <span>Bertugas</span>
+                <span id="driverHeroStatus">Bertugas</span>
               </div>
             </div>
 
             <div class="driver-hero-right">
-              <img src="/driver_van_card.png" alt="Ambulans VPQ 7606" class="driver-hero-van-image" width="180" height="120" fetchpriority="high">
+              <img src="/al-farhain-van.png" alt="Ambulans Al-Farhain" class="driver-hero-van-image" width="180" height="107" fetchpriority="high">
             </div>
           </div>
 
@@ -241,7 +237,6 @@
               </div>
               <h3 class="driver-next-task-title">Tugasan seterusnya</h3>
             </div>
-            <span class="driver-badge-new" id="driverNextTaskBadge">Sedia</span>
           </div>
 
           <!-- Task Card Box -->
@@ -296,38 +291,6 @@
                 <div class="driver-preview-route-info">
                   <span class="driver-preview-route-label">Destinasi</span>
                   <span class="driver-preview-route-city" id="driverNextDestCity">-</span>
-                </div>
-              </div>
-            </div>
-
-            <!-- Equipment requirements 2-column box -->
-            <div class="driver-two-col-grid" style="margin-top:4px;">
-              <div class="driver-equip-box">
-                <div class="driver-equip-icon-wrap">
-                  <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M3 13h18M6 13V8h12v5M6 13l-2 5M18 13l2 5M9 13v5M15 13v5"></path>
-                    <circle cx="4" cy="19" r="1.5"></circle>
-                    <circle cx="20" cy="19" r="1.5"></circle>
-                  </svg>
-                </div>
-                <div class="driver-equip-text-wrap">
-                  <span class="driver-equip-title">Pengusung</span>
-                  <span class="driver-equip-desc">Diperlukan</span>
-                </div>
-              </div>
-
-              <div class="driver-equip-box">
-                <div class="driver-equip-icon-wrap">
-                  <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <circle cx="12" cy="4" r="2"></circle>
-                    <path d="M12 8v6l4 3"></path>
-                    <circle cx="8" cy="16" r="4"></circle>
-                    <path d="M12 11h4l3 5"></path>
-                  </svg>
-                </div>
-                <div class="driver-equip-text-wrap">
-                  <span class="driver-equip-title">Kerusi roda</span>
-                  <span class="driver-equip-desc">Diperlukan</span>
                 </div>
               </div>
             </div>
@@ -426,24 +389,6 @@
             </div>
           </button>
 
-          <!-- Card 2: Pusat operasi HQ -->
-          <button type="button" class="driver-row-action-card btn-call-hq" id="btnHQOperations">
-            <div class="driver-row-card-left">
-              <div class="driver-row-card-icon red-headset">
-                <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor">
-                  <path d="M12 3a9 9 0 0 0-9 9v7c0 1.1.9 2 2 2h1a2 2 0 0 0 2-2v-4a2 2 0 0 0-2-2H4.1A7.002 7.002 0 0 1 12 5c3.87 0 7 3.13 7 7h-1.9a2 2 0 0 0-2 2v4a2 2 0 0 0 2 2h1c1.1 0 2-.9 2-2v-7a9 9 0 0 0-9-9z"/>
-                </svg>
-              </div>
-              <div class="driver-row-texts">
-                <span class="driver-row-card-title">Pusat operasi HQ</span>
-                <span class="driver-row-card-desc">Hubungi untuk bantuan tugasan</span>
-              </div>
-            </div>
-
-            <div class="driver-row-card-right">
-              <span class="driver-row-arrow">›</span>
-            </div>
-          </button>
         </div>
 
       </section>
@@ -464,11 +409,10 @@
                 </svg>
               </div>
               <div>
-                <h2 class="driver-card-title">AMC-1043</h2>
-                <span class="driver-card-sub">🕒 Menunggu penerimaan • Hari ini • 10:00</span>
+                <h2 class="driver-card-title" data-m="code">AMC-1043</h2>
+                <span class="driver-card-sub">Menunggu penerimaan anda</span>
               </div>
             </div>
-            <span class="driver-pill driver-pill-amber">⚠️ Tidak kecemasan</span>
           </div>
 
           <!-- Route Preview Thumbnail Map -->
@@ -476,11 +420,10 @@
             <div style="display:flex;align-items:center;gap:8px;">
               <span style="font-size:1.2rem;">🗺️</span>
               <div>
-                <div style="font-size:0.78rem;font-weight:800;color:var(--driver-text-heading);">Kota Bharu → HRPZ II</div>
-                <div style="font-size:0.68rem;color:var(--driver-text-muted);">Jarak dianggarkan: 27 km</div>
+                <div style="font-size:0.78rem;font-weight:800;color:var(--driver-text-heading);" data-m="route">Kota Bharu → HRPZ II</div>
+                <div style="font-size:0.68rem;color:var(--driver-text-muted);" data-m="distanceLine">Jarak dianggarkan: 27 km</div>
               </div>
             </div>
-            <span class="driver-pill driver-pill-red">HRPZ II</span>
           </div>
 
           <!-- Vertical 3-Node Route Timeline -->
@@ -508,8 +451,8 @@
               </div>
               <div class="driver-node-content">
                 <span class="driver-node-label">Pengambilan</span>
-                <span class="driver-node-name">Kota Bharu</span>
-                <span class="driver-node-desc">Kota Bharu, Kelantan</span>
+                <span class="driver-node-name" data-m="pickupShort">Kota Bharu</span>
+                <span class="driver-node-desc" data-m="pickup">Kota Bharu, Kelantan</span>
               </div>
             </div>
 
@@ -522,36 +465,9 @@
               </div>
               <div class="driver-node-content">
                 <span class="driver-node-label">Destinasi</span>
-                <span class="driver-node-name">HRPZ II</span>
-                <span class="driver-node-desc">Hospital Raja Perempuan Zainab II, Kota Bharu, Kelantan</span>
+                <span class="driver-node-name" data-m="destShort">HRPZ II</span>
+                <span class="driver-node-desc" data-m="dest">Hospital Raja Perempuan Zainab II, Kota Bharu, Kelantan</span>
               </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Two Column Details Card: Equipment & Crew -->
-        <div class="driver-two-col-grid">
-          <div class="driver-subcard">
-            <span class="driver-subcard-title">🧰 Keperluan tugasan</span>
-            <div class="driver-subcard-item">
-              <span>🛏️ Pengusung</span>
-              <span class="tag">Diperlukan</span>
-            </div>
-            <div class="driver-subcard-item">
-              <span>♿ Kerusi roda</span>
-              <span class="tag">Diperlukan</span>
-            </div>
-          </div>
-
-          <div class="driver-subcard">
-            <span class="driver-subcard-title">👥 Pasukan bertugas</span>
-            <div class="driver-subcard-item">
-              <span>👤 Pemandu 01</span>
-              <span class="tag">Bertugas</span>
-            </div>
-            <div class="driver-subcard-item">
-              <span>👨‍⚕️ Krew 02</span>
-              <span class="tag">EMT</span>
             </div>
           </div>
         </div>
@@ -563,19 +479,8 @@
               👤
             </div>
             <div>
-              <div style="font-size:0.86rem;font-weight:800;color:var(--driver-text-heading);">Pesakit 01</div>
-              <div style="font-size:0.72rem;color:var(--driver-text-muted);">♿ Bantuan mobiliti: Kerusi roda</div>
-            </div>
-          </div>
-        </div>
-
-        <!-- HQ Verification Badge Card -->
-        <div class="driver-card" style="background:var(--driver-green-bg);border-color:rgba(16,185,129,0.3);padding:10px 14px;">
-          <div style="display:flex;align-items:center;gap:8px;">
-            <span style="font-size:1.1rem;color:var(--driver-green);">✅</span>
-            <div>
-              <div style="font-size:0.78rem;font-weight:800;color:#065F46;">Tempahan disahkan oleh HQ</div>
-              <div style="font-size:0.7rem;color:#047857;">Tugasan ini telah disahkan dan sedia untuk penerimaan.</div>
+              <div style="font-size:0.86rem;font-weight:800;color:var(--driver-text-heading);" data-m="patient">Pesakit</div>
+              <div style="font-size:0.72rem;color:var(--driver-text-muted);">Pesakit untuk tugasan ini</div>
             </div>
           </div>
         </div>
@@ -611,19 +516,14 @@
            ------------------------------------------------------------- -->
       <section class="driver-screen-view" id="screen03">
         <!-- Hero Banner -->
-        <div class="driver-stage-hero">
-          <h2 class="driver-stage-hero-title">Semakan pra-perjalanan</h2>
-          <p class="driver-stage-hero-sub">Pastikan ambulans dan krew bersedia.</p>
-        </div>
-
         <!-- Assigned Vehicle Card -->
         <div class="driver-card">
           <div class="driver-vehicle-card">
-            <img src="/amc_login_van_artwork.png" alt="Ambulans AMC" class="driver-vehicle-thumb" width="96" height="64" onerror="this.src='/Al-Farhain-Hiace-Login-Full.png'">
+            <img src="/al-farhain-van.png" alt="Ambulans Al-Farhain" class="driver-vehicle-thumb" width="96" height="57">
             <div class="driver-vehicle-meta">
               <div style="font-size:0.72rem;color:var(--driver-text-muted);">Tugasan</div>
               <div style="display:flex;align-items:center;gap:6px;">
-                <span style="font-size:1.05rem;font-weight:900;color:var(--driver-text-heading);">AMC-1043</span>
+                <span style="font-size:1.05rem;font-weight:900;color:var(--driver-text-heading);" data-m="code">AMC-1043</span>
                 <span class="driver-pill driver-pill-red" style="font-size:0.65rem;">Diterima</span>
               </div>
               <div style="font-size:0.75rem;color:var(--driver-text-muted);margin-top:2px;">
@@ -762,10 +662,8 @@
         <div class="driver-stage-hero">
           <div style="display:flex;align-items:center;justify-content:space-between;">
             <div>
-              <h2 class="driver-stage-hero-title">Menuju pengambilan</h2>
               <div class="driver-hero-task-tag">
-                <span>🚑</span>
-                <span>AMC-1043</span>
+                <span data-m="code">AMC-1043</span>
               </div>
             </div>
             <span class="driver-hero-pill-badge">
@@ -791,7 +689,7 @@
               <span style="font-size:1.3rem;color:var(--driver-red);">📍</span>
               <div>
                 <div style="font-size:0.72rem;color:var(--driver-text-muted);font-weight:700;">Lokasi pengambilan</div>
-                <div style="font-size:1.05rem;font-weight:900;color:var(--driver-text-heading);">Kota Bharu</div>
+                <div style="font-size:1.05rem;font-weight:900;color:var(--driver-text-heading);" data-m="pickupShort">Kota Bharu</div>
               </div>
             </div>
             <span class="driver-pill driver-pill-green">● Lokasi dikemas kini</span>
@@ -873,19 +771,15 @@
         <div class="driver-stage-hero">
           <div style="display:flex;align-items:center;justify-content:space-between;">
             <div>
-              <h2 class="driver-stage-hero-title">Pengambilan pesakit</h2>
               <div class="driver-hero-task-tag">
                 <span>📋</span>
-                <span>AMC-1043</span>
+                <span data-m="code">AMC-1043</span>
               </div>
             </div>
             <span class="driver-hero-pill-badge" style="background:#FFFFFF;color:var(--driver-red);">
               <span>📍</span>
               <span>Di lokasi</span>
             </span>
-          </div>
-          <div style="margin-top:6px;">
-            <span class="driver-pill driver-pill-amber">⚠️ Tidak kecemasan</span>
           </div>
         </div>
 
@@ -898,7 +792,7 @@
               <div class="driver-node-indicator filled" style="background:#10B981;border-color:#10B981;">✓</div>
               <div class="driver-node-content">
                 <span class="driver-node-name">Tiba di lokasi</span>
-                <span class="driver-node-desc">10:15 &bull; Kota Bharu</span>
+                <span class="driver-node-desc"><span data-m="pickupShort">Kota Bharu</span></span>
               </div>
             </div>
 
@@ -920,20 +814,6 @@
           </div>
         </div>
 
-        <!-- Location Verified Confirmation Box -->
-        <div class="driver-card" style="background:var(--driver-green-bg);border-color:rgba(16,185,129,0.3);padding:10px 14px;">
-          <div style="display:flex;align-items:center;justify-content:space-between;">
-            <div style="display:flex;align-items:center;gap:8px;">
-              <span style="font-size:1.2rem;color:var(--driver-green);">✅</span>
-              <div>
-                <div style="font-size:0.82rem;font-weight:800;color:#065F46;">Tiba di lokasi</div>
-                <div style="font-size:0.7rem;color:#047857;">10:15 &bull; Kota Bharu</div>
-              </div>
-            </div>
-            <span class="driver-pill driver-pill-green">Lokasi disahkan</span>
-          </div>
-        </div>
-
         <!-- Patient Mobility Card -->
         <div class="driver-card">
           <div style="display:flex;align-items:center;gap:12px;">
@@ -941,8 +821,7 @@
               👤
             </div>
             <div>
-              <div style="font-size:0.95rem;font-weight:900;color:var(--driver-text-heading);">Pesakit 01</div>
-              <div style="font-size:0.75rem;color:var(--driver-text-muted);font-weight:700;">♿ Bantuan mobiliti: Kerusi roda</div>
+              <div style="font-size:0.95rem;font-weight:900;color:var(--driver-text-heading);" data-m="patient">Pesakit</div>
               <div style="font-size:0.68rem;color:var(--driver-text-dim);">Maklumat terhad untuk tugasan ini</div>
             </div>
           </div>
@@ -961,21 +840,6 @@
             <span style="color:var(--driver-text-dim);">›</span>
           </div>
         </button>
-
-        <!-- Equipment Verification Check -->
-        <div class="driver-card" style="padding:10px 14px;">
-          <span style="font-size:0.75rem;font-weight:800;color:var(--driver-text-heading);">🧰 Peralatan diperlukan</span>
-          <div class="driver-two-col-grid" style="margin-top:6px;">
-            <div style="display:flex;align-items:center;justify-content:space-between;background:#F8FAFC;padding:8px 10px;border-radius:8px;">
-              <span style="font-size:0.75rem;font-weight:700;">🛏️ Pengusung</span>
-              <span style="color:#10B981;">✓</span>
-            </div>
-            <div style="display:flex;align-items:center;justify-content:space-between;background:#F8FAFC;padding:8px 10px;border-radius:8px;">
-              <span style="font-size:0.75rem;font-weight:700;">♿ Kerusi roda</span>
-              <span style="color:#10B981;">✓</span>
-            </div>
-          </div>
-        </div>
 
         <!-- Verification Badges -->
         <div style="display:flex;flex-direction:column;gap:6px;">
@@ -1025,10 +889,8 @@
         <div class="driver-stage-hero">
           <div style="display:flex;align-items:center;justify-content:space-between;">
             <div>
-              <h2 class="driver-stage-hero-title">Menuju hospital</h2>
               <div class="driver-hero-task-tag">
-                <span>🚑</span>
-                <span>AMC-1043</span>
+                <span data-m="code">AMC-1043</span>
               </div>
             </div>
             <span class="driver-hero-pill-badge">
@@ -1060,7 +922,7 @@
         <!-- Interactive Leaflet Map to Hospital -->
         <div class="driver-map-wrapper">
           <div class="driver-map-banner-top btn-launch-nav" data-destination="HRPZ II">
-            <span>↗ Laluan terus ke Hospital HRPZ II</span>
+            <span>↗ Laluan terus ke hospital</span>
             <span>›</span>
           </div>
           <div id="mapCanvas06" class="driver-map-canvas"></div>
@@ -1072,7 +934,7 @@
             <span style="font-size:1.3rem;color:var(--driver-red);">📍</span>
             <div>
               <div style="font-size:0.7rem;color:var(--driver-text-muted);font-weight:700;">Destinasi</div>
-              <div style="font-size:1.05rem;font-weight:900;color:var(--driver-text-heading);">HRPZ II</div>
+              <div style="font-size:1.05rem;font-weight:900;color:var(--driver-text-heading);" data-m="destShort">HRPZ II</div>
               <div style="font-size:0.7rem;color:var(--driver-text-muted);">Unit penerimaan mengikut arahan HQ / krew</div>
             </div>
           </div>
@@ -1132,15 +994,14 @@
         <div class="driver-stage-hero">
           <div style="display:flex;align-items:center;justify-content:space-between;">
             <div>
-              <h2 class="driver-stage-hero-title">Serahan & tamat</h2>
               <div class="driver-hero-task-tag">
                 <span>📋</span>
-                <span>AMC-1043</span>
+                <span data-m="code">AMC-1043</span>
               </div>
             </div>
             <span class="driver-hero-pill-badge" style="background:#FFFFFF;color:var(--driver-red);">
               <span>📍</span>
-              <span>HRPZ II</span>
+              <span data-m="destShort">HRPZ II</span>
             </span>
           </div>
         </div>
@@ -1152,7 +1013,7 @@
               <span style="font-size:1.2rem;color:var(--driver-green);">✅</span>
               <div>
                 <div style="font-size:0.82rem;font-weight:800;color:#065F46;">Tiba di hospital</div>
-                <div style="font-size:0.7rem;color:#047857;">10:26 &bull; HRPZ II</div>
+                <div style="font-size:0.7rem;color:#047857;"><span data-m="destShort">HRPZ II</span></div>
               </div>
             </div>
             <span style="font-size:1.5rem;">🏥</span>
@@ -1265,11 +1126,6 @@
            ------------------------------------------------------------- -->
       <section class="driver-screen-view" id="screen08">
         <!-- Hero Header -->
-        <div class="driver-stage-hero">
-          <h2 class="driver-stage-hero-title">Rekod tugasan</h2>
-          <p class="driver-stage-hero-sub">Lihat status tugasan, sejarah dan kesiapsiagaan kenderaan anda.</p>
-        </div>
-
         <!-- Segmented Filter Tabs: Terkini, Sejarah, Kesiapsiagaan -->
         <div class="driver-rekod-tabs-bar" role="tablist" aria-label="Kategori rekod tugasan">
           <button type="button" class="driver-rekod-tab-btn active" role="tab" aria-selected="true" data-rekod-tab="terkini">Terkini</button>
@@ -1379,7 +1235,7 @@
 
           <!-- Vehicle Readiness Card -->
           <div class="driver-vehicle-card" style="margin-top:6px;">
-            <img src="/amc_login_van_artwork.png" alt="Ambulans AMC" class="driver-vehicle-thumb" width="96" height="64" onerror="this.src='/Al-Farhain-Hiace-Login-Full.png'">
+            <img src="/al-farhain-van.png" alt="Ambulans Al-Farhain" class="driver-vehicle-thumb" width="96" height="57">
             <div class="driver-vehicle-meta">
               <div style="font-size:0.7rem;color:var(--driver-text-muted);">Ambulans anda</div>
               <div class="driver-plate-title">VPQ 7606</div>
@@ -1410,11 +1266,6 @@
            ------------------------------------------------------------- -->
       <section class="driver-screen-view" id="screenProfil">
         <!-- Hero Header -->
-        <div class="driver-stage-hero">
-          <h2 class="driver-stage-hero-title">Profil Pemandu</h2>
-          <p class="driver-stage-hero-sub">Pusat kawalan akaun EMT lapangan Al-Farhain.</p>
-        </div>
-
         <!-- Profile Card -->
         <div class="driver-card">
           <div style="display:flex;align-items:center;gap:14px;">

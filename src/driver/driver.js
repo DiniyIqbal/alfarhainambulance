@@ -438,8 +438,9 @@ function initStepActions() {
   document.querySelectorAll('.btn-launch-nav').forEach((btn) => {
     btn.addEventListener('click', () => {
       playClickSound();
-      const target = btn.dataset.destination || 'Kota Bharu';
-      launchExternalNav(target);
+      // Screens 06/07 head to the hospital; 04/05 head to the patient.
+      const toHospital = Boolean(btn.closest('#screen06, #screen07'));
+      launchExternalNav(toHospital ? 'dest' : 'pickup');
     });
   });
 
@@ -587,16 +588,36 @@ function updateMissionUI() {
     }
   });
 
+  // Fill every data-m placeholder from the live mission.
+  const stepLabels = { 2: 'Menunggu penerimaan', 3: 'Diterima', 4: 'Menuju pengambilan', 5: 'Di lokasi', 6: 'Menuju hospital', 7: 'Serahan', 8: 'Selesai' };
+  const km = Number(m.recordedDistance) || 0;
+  const bound = {
+    code: isEmpty ? 'Tiada tugasan' : m.code,
+    patient: isEmpty ? 'Tiada pesakit' : (m.patientName || 'Pesakit AMC'),
+    route: `${pickupCity} → ${destCity}`,
+    distanceLine: km > 0 ? `Jarak dianggarkan: ${km} km` : 'Jarak belum dikira',
+    pickupShort: pickupCity,
+    pickup: isEmpty ? '-' : (m.pickupLocation || '-'),
+    destShort: destCity,
+    dest: isEmpty ? '-' : (m.destLocation || '-')
+  };
+  document.querySelectorAll('[data-m]').forEach(el => {
+    const v = bound[el.dataset.m];
+    if (v != null) el.textContent = v;
+  });
+  const heroStatusEl = document.getElementById('driverHeroStatus');
+  if (heroStatusEl) heroStatusEl.textContent = isEmpty ? 'Bersedia bertugas' : (state.currentStep <= 2 ? 'Tugasan baharu' : 'Dalam tugasan');
+
   const nextMetaEl = document.getElementById('driverNextMissionMeta');
   if (nextMetaEl) {
     nextMetaEl.textContent = isEmpty
       ? 'Menunggu agihan daripada HQ'
-      : `${m.patientName || 'Pesakit AMC'} - ${m.mobility || '-'}`;
+      : (m.patientName || 'Pesakit AMC');
   }
 
   const nextPriorityEl = document.getElementById('driverNextMissionPriority');
   if (nextPriorityEl) {
-    nextPriorityEl.textContent = isEmpty ? 'Sedia' : (m.status || 'Aktif');
+    nextPriorityEl.textContent = isEmpty ? 'Bersedia' : (stepLabels[state.currentStep] || 'Aktif');
   }
 
   const nextPickupEl = document.getElementById('driverNextPickupCity');
@@ -674,7 +695,7 @@ function applyBookingToDriverState(booking, autoSwitch = false) {
     destLocation: booking.destination_name || booking.destinationName || 'HRPZ II',
     ambulancePlate: booking.plate_number || booking.plateNumber || state.activeMission.ambulancePlate || 'VPQ 7606',
     driverName: booking.driver_name || booking.driverName || state.activeMission.driverName || 'Abe Di',
-    recordedDistance: booking.distance_km || booking.distanceKm || 27,
+    recordedDistance: booking.distance_km || booking.distanceKm || 0,
     status: booking.status || 'Menunggu penerimaan',
     tripStatus: booking.trip_status || booking.tripStatus || ''
   };
@@ -952,13 +973,15 @@ function initLeafletMap(mapId, startCoords, endCoords) {
   state.mapInstances[mapId] = mapCtrl;
 }
 
-function launchExternalNav(destName) {
-  const coords = destName.includes('HRPZ') ? COORDS.HRPZ_II : COORDS.KOTA_BHARU_PICKUP;
-  const lat = coords[0];
-  const lng = coords[1];
-
-  // Try Google Maps intent or universal URL
-  const googleMapsUrl = `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}&destination_place_id=${encodeURIComponent(destName)}`;
+function launchExternalNav(leg) {
+  const m = state.activeMission;
+  const address = leg === 'dest' ? m.destLocation : m.pickupLocation;
+  if (!address || address === '-' || m.code === 'TIADA TUGASAN') {
+    showDriverToast('Tiada alamat untuk dinavigasi. Semak tugasan dengan HQ.');
+    return;
+  }
+  // Navigate to the booking's own address, not a fixed demo point.
+  const googleMapsUrl = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(address)}`;
   window.open(googleMapsUrl, '_blank');
 }
 

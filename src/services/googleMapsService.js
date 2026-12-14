@@ -9,11 +9,11 @@ import { HUBS, OTHER_BRANCHES, PRESET_DESTINATIONS } from '../data/pricingData.j
 // Configuration from Vite environment variables (with safe fallback for Node.js test runners)
 export const GOOGLE_MAPS_API_KEY = (typeof import.meta !== 'undefined' && import.meta.env?.VITE_GOOGLE_MAPS_API_KEY
   ? import.meta.env.VITE_GOOGLE_MAPS_API_KEY
-  : (process?.env?.VITE_GOOGLE_MAPS_API_KEY || '')).trim();
+  : (((typeof process !== 'undefined' && process.env) ? process.env : {}).VITE_GOOGLE_MAPS_API_KEY || '')).trim();
 
 export const GOOGLE_MAPS_MAP_ID = (typeof import.meta !== 'undefined' && import.meta.env?.VITE_GOOGLE_MAPS_MAP_ID
   ? import.meta.env.VITE_GOOGLE_MAPS_MAP_ID
-  : (process?.env?.VITE_GOOGLE_MAPS_MAP_ID || '')).trim();
+  : (((typeof process !== 'undefined' && process.env) ? process.env : {}).VITE_GOOGLE_MAPS_MAP_ID || '')).trim();
 
 /**
  * AMC Brand Color Constants for Map Rendering
