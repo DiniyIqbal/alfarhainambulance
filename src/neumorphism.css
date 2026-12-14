@@ -363,3 +363,13 @@ input::placeholder, textarea::placeholder { color: var(--text-dim); font-weight:
 .printable-invoice-box.rcpt { background: var(--nm-bg); box-shadow: var(--nm-inset-sm); }
 .rcpt-route, .rcpt-total { background: var(--nm-bg); box-shadow: var(--nm-inset-sm); }
 .rcpt-total b, .rcpt-brand-name { color: var(--nm-red); }
+
+/* Trip schedule toggle and location rows: borderless raised, inset when selected */
+.schedule-toggle-grid { display: grid; grid-template-columns: auto auto; justify-content: start; gap: 12px; margin-top: 8px; }
+.schedule-toggle-btn { display: flex; flex-direction: column; gap: 2px; align-items: flex-start; width: auto; padding: 10px 16px; border: 0 !important; border-radius: 12px; background: var(--nm-bg) !important; box-shadow: var(--nm-raised-sm); text-align: left; cursor: pointer; font: inherit; }
+.schedule-toggle-btn .sched-title { font-size: 0.82rem; font-weight: 800; color: var(--text-heading, #0F172A); white-space: nowrap; }
+.schedule-toggle-btn .sched-sub { font-size: 0.68rem; color: var(--text-muted, #64748B); white-space: nowrap; }
+.schedule-toggle-btn.active { box-shadow: var(--nm-inset) !important; }
+.schedule-toggle-btn.active .sched-title { color: var(--nm-red); }
+button.location-stop-item { background: var(--nm-bg); border: 0; box-shadow: var(--nm-raised-sm); margin-bottom: 10px; padding: 10px 14px; }
+button.location-stop-item:hover { background: var(--nm-bg); }

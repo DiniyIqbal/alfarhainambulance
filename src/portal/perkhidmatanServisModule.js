@@ -645,9 +645,6 @@ function renderLivePreviewSlot() {
           </div>
         </div>
       </div>
-      <div class="ps-preview-footer-note">
-        Perubahan digunakan untuk tempahan baharu.
-      </div>
     </div>
   `;
 }
@@ -694,9 +691,6 @@ function updateLivePreviewFromDrawer() {
             ` : ''}
           </div>
         </div>
-      </div>
-      <div class="ps-preview-footer-note">
-        Perubahan digunakan untuk tempahan baharu.
       </div>
     </div>
   `;

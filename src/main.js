@@ -3540,7 +3540,6 @@ function openPickupConfirmationView(placeItem) {
       <div class="confirm-pin-helper" id="confirmPinHelperText">
         <span>📍</span>
         <span id="confirmCoordsLabel">Koordinat: ${confirmedCoords[0].toFixed(5)}, ${confirmedCoords[1].toFixed(5)}</span>
-        <span style="font-weight:400; font-size:0.66rem; color:#78350F; margin-left:auto;">(Seret pin untuk melaraskan pintu masuk ambulans)</span>
       </div>
 
       <!-- Specific Entrance & Unit Inputs -->

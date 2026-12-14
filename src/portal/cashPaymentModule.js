@@ -262,7 +262,6 @@ function renderDiscounts() {
       <div class="table-card-top-bar">
         <div>
           <h3 class="card-heading">Katalog Diskaun</h3>
-          <p class="cp-hint">Diskaun dipilih semasa merekod bayaran tunai. Jumlah potongan dikira oleh pelayan, bukan pelayar.</p>
         </div>
         ${canManage() ? '<button type="button" class="cp-btn-primary" id="cpNewDiscount">+ Diskaun Baharu</button>' : ''}
       </div>

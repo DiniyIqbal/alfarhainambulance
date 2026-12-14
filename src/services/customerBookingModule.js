@@ -205,12 +205,8 @@ function setupScheduleToggle() {
       appState.scheduleType = 'asap';
       appState.scheduledDateTime = null;
       btnAsap.classList.add('active');
-      btnAsap.style.borderColor = 'var(--amc-red)';
-      btnAsap.style.background = '#FFF5F5';
 
       btnLater.classList.remove('active');
-      btnLater.style.borderColor = '#E2E8F0';
-      btnLater.style.background = '#FFFFFF';
 
       if (inputsBox) inputsBox.style.display = 'none';
       updateScheduleSummaryText();
@@ -219,12 +215,8 @@ function setupScheduleToggle() {
     btnLater.addEventListener('click', () => {
       appState.scheduleType = 'scheduled';
       btnLater.classList.add('active');
-      btnLater.style.borderColor = 'var(--amc-red)';
-      btnLater.style.background = '#FFF5F5';
 
       btnAsap.classList.remove('active');
-      btnAsap.style.borderColor = '#E2E8F0';
-      btnAsap.style.background = '#FFFFFF';
 
       if (inputsBox) inputsBox.style.display = 'block';
 
@@ -261,10 +253,10 @@ function updateScheduleSummaryText() {
   const summaryEl = document.getElementById('invSummaryScheduleText');
   if (summaryEl) {
     if (appState.scheduleType === 'asap' || !appState.scheduledDateTime) {
-      summaryEl.textContent = '⚡ Secepat mungkin (Kecemasan / Segera)';
+      summaryEl.textContent = 'Secepat mungkin (Kecemasan / Segera)';
     } else {
       const d = new Date(appState.scheduledDateTime);
-      summaryEl.textContent = `📅 ${d.toLocaleDateString('ms-MY', { day: '2-digit', month: 'short', year: 'numeric' })}, ${d.toLocaleTimeString('ms-MY', { hour: '2-digit', minute: '2-digit' })}`;
+      summaryEl.textContent = `�${d.toLocaleDateString('ms-MY', { day: '2-digit', month: 'short', year: 'numeric' })}, ${d.toLocaleTimeString('ms-MY', { hour: '2-digit', minute: '2-digit' })}`;
     }
   }
 }
@@ -495,13 +487,13 @@ function renderCards() {
     // Schedule
     const isSched = Boolean(b.is_scheduled || b.isScheduled);
     const schedTime = b.scheduled_time || b.scheduledTime;
-    let schedDisplay = '⚡ Secepat mungkin';
+    let schedDisplay = 'Secepat mungkin';
     if (isSched && schedTime) {
       try {
         const d = new Date(schedTime);
-        schedDisplay = `📅 ${d.toLocaleDateString('ms-MY', { day: '2-digit', month: 'short' })}, ${d.toLocaleTimeString('ms-MY', { hour: '2-digit', minute: '2-digit' })}`;
+        schedDisplay = `�${d.toLocaleDateString('ms-MY', { day: '2-digit', month: 'short' })}, ${d.toLocaleTimeString('ms-MY', { hour: '2-digit', minute: '2-digit' })}`;
       } catch (e) {
-        schedDisplay = '📅 Dijadualkan';
+        schedDisplay = '�Dijadualkan';
       }
     }
 
@@ -676,13 +668,13 @@ export function openCustomerBookingDetails(booking) {
   // Schedule Display
   const isSched = Boolean(booking.is_scheduled || booking.isScheduled);
   const schedTime = booking.scheduled_time || booking.scheduledTime;
-  let scheduleDisplay = '⚡ Secepat mungkin (Kecemasan / Segera)';
+  let scheduleDisplay = 'Secepat mungkin (Kecemasan / Segera)';
   if (isSched && schedTime) {
     try {
       const d = new Date(schedTime);
-      scheduleDisplay = `📅 ${d.toLocaleDateString('ms-MY', { day: '2-digit', month: 'short', year: 'numeric' })}, ${d.toLocaleTimeString('ms-MY', { hour: '2-digit', minute: '2-digit' })}`;
+      scheduleDisplay = `�${d.toLocaleDateString('ms-MY', { day: '2-digit', month: 'short', year: 'numeric' })}, ${d.toLocaleTimeString('ms-MY', { hour: '2-digit', minute: '2-digit' })}`;
     } catch (_) {
-      scheduleDisplay = '📅 Dijadualkan';
+      scheduleDisplay = '�Dijadualkan';
     }
   }
 

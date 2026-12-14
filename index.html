@@ -813,11 +813,6 @@
                         <label class="field-micro-label" for="specificDiseaseInput">NYATAKAN PENYAKIT / KEADAAN KHUSUS PESAKIT</label>
                         <textarea id="specificDiseaseInput" class="mobility-specific-input" rows="2" maxlength="300" placeholder="Cth: Pesakit strok terlantar, perlu sokongan oksigen 3L/min atau pemindahan katil ke katil..."></textarea>
                       </div>
-
-                      <div class="mobility-cond-note">
-                        <span>📋</span>
-                        <span>Maklumat mobiliti &amp; penyakit ini akan dipaparkan secara telus pada Invois &amp; kepada krew ambulans.</span>
-                      </div>
                     </div>
                   </div>
                 </div>
@@ -828,16 +823,14 @@
               <!-- 2B. SECTION: WAKTU PENGAMBILAN (TRIP SCHEDULE) -->
               <div class="ui-card trip-schedule-card" style="margin-bottom:12px;">
                 <div class="card-mini-label">WAKTU PENGAMBILAN (TRIP SCHEDULE)</div>
-                <div class="schedule-toggle-grid" style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:6px;">
-                  <button type="button" class="schedule-toggle-btn active" id="btnSchedAsap" style="border:1.5px solid var(--amc-red); background:#FFF5F5; border-radius:10px; padding:10px; text-align:left; cursor:pointer;">
-                    <div style="font-size:1.1rem; margin-bottom:2px;">⚡</div>
-                    <div style="font-size:0.82rem; font-weight:800; color:#0F172A;">Secepat mungkin</div>
-                    <div style="font-size:0.68rem; color:#64748B;">Kecemasan / Segera</div>
+                <div class="schedule-toggle-grid">
+                  <button type="button" class="schedule-toggle-btn active" id="btnSchedAsap">
+                    <span class="sched-title">Secepat mungkin</span>
+                    <span class="sched-sub">Kecemasan / Segera</span>
                   </button>
-                  <button type="button" class="schedule-toggle-btn" id="btnSchedLater" style="border:1.5px solid #E2E8F0; background:#FFF; border-radius:10px; padding:10px; text-align:left; cursor:pointer;">
-                    <div style="font-size:1.1rem; margin-bottom:2px;">📅</div>
-                    <div style="font-size:0.82rem; font-weight:800; color:#0F172A;">Jadualkan</div>
-                    <div style="font-size:0.68rem; color:#64748B;">Temujanji / Discaj</div>
+                  <button type="button" class="schedule-toggle-btn" id="btnSchedLater">
+                    <span class="sched-title">Jadualkan</span>
+                    <span class="sched-sub">Temujanji / Discaj</span>
                   </button>
                 </div>
 
@@ -970,10 +963,6 @@
                   <div id="leafletMapFull"></div>
                 </div>
 
-                <div class="map-interactive-hint">
-                  <span>💡</span> <span>Klik di mana-mana atas peta atau seret pin pesakit (📍) untuk melaraskan lokasi rumah</span>
-                </div>
-
                 <div class="ui-card map-route-summary-card" style="margin-top: 10px;">
                   <div class="map-leg-row">
                     <div class="map-leg-left">
@@ -1025,11 +1014,6 @@
             <div class="service-packages-accordion-stack" id="serviceCardsContainer">
               <!-- Populated dynamically by JS -->
             </div>
-
-            <div class="disclaimer-note-pill" style="margin-bottom: 24px;">
-              <span>ℹ️</span>
-              <span>Kategori &amp; kelengkapan disahkan oleh Pusat Operasi Al-Farhain AMC.</span>
-            </div>
           </div>
 
           <!-- -------------------------------------------------------------
@@ -1068,7 +1052,7 @@
                 </div>
                 <div style="grid-column: 1 / -1; padding-top: 6px; border-top: 1px dashed var(--border-light);">
                   <span class="sum-micro-lbl">WAKTU PENGAMBILAN</span>
-                  <span class="sum-bold-val" id="invSummaryScheduleText" style="font-size: 0.78rem; font-weight: 700; color: #0F172A;">⚡ Secepat mungkin</span>
+                  <span class="sum-bold-val" id="invSummaryScheduleText" style="font-size: 0.78rem; font-weight: 700; color: #0F172A;">Secepat mungkin</span>
                 </div>
               </div>
             </div>
@@ -1123,11 +1107,6 @@
               <div class="cost-total-row">
                 <span class="cost-total-label">Jumlah anggaran</span>
                 <span class="cost-total-price" id="invSummaryGrandTotal">RM0.00</span>
-              </div>
-
-              <div class="info-note-box">
-                <span>ℹ️</span>
-                <span>Semak butiran sebelum pengesahan.</span>
               </div>
             </div>
 
