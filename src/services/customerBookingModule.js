@@ -27,6 +27,9 @@ import {
   initiateChipPayment
 } from './chipPaymentService.js';
 
+import { fetchPatientLiveLocation, parseCoords } from './liveLocationService.js';
+import { haversineKm, estimateDurationMin } from './routingService.js';
+
 let appState = null;
 let currentTab = 'aktif';
 let currentSearch = '';
@@ -1026,23 +1029,133 @@ export function openCustomerLiveTracking(booking) {
   if (plateEl) plateEl.textContent = booking.plate_number ? `🚑 ${booking.plate_number}` : '🚑 Belum ditetapkan';
   if (driverEl) driverEl.textContent = booking.driver_name ? `👨‍✈️ ${booking.driver_name}` : '👨‍✈️ Belum ditetapkan';
 
-  // Only display reliable ETA / distance, never placeholder values
-  const km = Number(booking.distance_km || 25);
-  if (distEl) distEl.textContent = `${(km * 0.4).toFixed(1)} km`;
-  if (etaEl) etaEl.textContent = `${Math.round((km * 0.4) * 2.2)} min`;
+  // ETA / distance come only from the ambulance's real GPS position.
+  if (distEl) distEl.textContent = '-';
+  if (etaEl) etaEl.textContent = '-';
+  setTrackNote('Memuatkan lokasi ambulans...');
+  setTrackStatus(booking.trip_status || booking.tripStatus);
 
-  // Initialize or resize Leaflet Map
+  liveTrack = { invoice: inv, booking, fitted: false };
+  clearInterval(liveTrackTimer);
+  liveTrackTimer = setInterval(refreshCustomerLiveTracking, 15000);
+
   setTimeout(() => {
     initOrUpdateCustomerLiveMap(booking);
+    refreshCustomerLiveTracking();
   }, 100);
+}
+
+// ---------------------------------------------------------------------
+// Live ambulance position for the patient (from the driver's phone GPS)
+// ---------------------------------------------------------------------
+let liveTrack = null; // { invoice, booking, fitted }
+let liveTrackTimer = null;
+const TRACK_STALE_MS = 3 * 60 * 1000;
+
+const TRIP_STATUS_TEXT = {
+  en_route_pickup: 'Ambulans dalam perjalanan ke lokasi anda',
+  arrived_pickup: 'Ambulans telah tiba di lokasi pengambilan',
+  en_route_destination: 'Dalam perjalanan ke hospital destinasi'
+};
+
+function setTrackNote(text) {
+  const el = document.getElementById('trackModalNote');
+  if (el) el.textContent = text;
+}
+
+function setTrackStatus(tripStatus) {
+  const el = document.getElementById('trackModalStatus');
+  if (el) el.textContent = `● ${TRIP_STATUS_TEXT[tripStatus] || 'Status perjalanan sedang dikemas kini'}`;
+}
+
+function trackModalOpen() {
+  const modal = document.getElementById('customerLiveTrackingModal');
+  return Boolean(modal && modal.style.display && modal.style.display !== 'none');
+}
+
+function minutesAgo(iso) {
+  const sec = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 1000));
+  return sec < 60 ? `${sec} saat lalu` : `${Math.round(sec / 60)} minit lalu`;
+}
+
+async function refreshCustomerLiveTracking() {
+  // The modal has several close paths (button, backdrop, Escape): stop here.
+  if (!liveTrack || !trackModalOpen()) {
+    clearInterval(liveTrackTimer);
+    liveTrackTimer = null;
+    return;
+  }
+  const { invoice } = liveTrack;
+  const res = await fetchPatientLiveLocation(invoice);
+  if (!liveTrack || liveTrack.invoice !== invoice) return;
+
+  const etaEl = document.getElementById('trackModalEta');
+  const distEl = document.getElementById('trackModalDist');
+  const showFigures = (eta, dist) => {
+    if (etaEl) etaEl.textContent = eta;
+    if (distEl) distEl.textContent = dist;
+  };
+
+  if (res.offline) {
+    showFigures('-', '-');
+    setTrackNote('Lokasi langsung tidak tersedia tanpa sambungan ke pelayan.');
+    return;
+  }
+  if (!res.success) {
+    showFigures('-', '-');
+    setTrackNote('Lokasi ambulans tidak dapat dimuatkan sekarang. Cuba lagi sebentar, atau hubungi HQ.');
+    return;
+  }
+  const data = res.data;
+  if (!data) {
+    showFigures('-', '-');
+    setTrackNote('Lokasi ambulans dipaparkan semasa ambulans dalam perjalanan untuk tempahan ini.');
+    return;
+  }
+
+  setTrackStatus(data.trip_status);
+  const pickup = parseCoords(data.pickup_coordinates) || parseCoords(liveTrack.booking.pickup_coordinates);
+  const dest = parseCoords(data.destination_coordinates) || parseCoords(liveTrack.booking.destination_coordinates);
+  const target = data.trip_status === 'en_route_destination' ? dest : pickup;
+  const loc = data.location;
+  const amb = loc ? parseCoords([loc.lat, loc.lng]) : null;
+
+  drawCustomerLivePositions(amb, target, data.trip_status === 'en_route_destination' ? 'Hospital destinasi' : 'Lokasi pengambilan');
+
+  if (!amb) {
+    showFigures('-', '-');
+    setTrackNote('Menunggu lokasi daripada telefon pemandu.');
+    return;
+  }
+
+  if (data.trip_status === 'arrived_pickup') {
+    showFigures('Tiba', '-');
+  } else if (target) {
+    const straightKm = haversineKm(amb, target, 1);
+    if (straightKm < 0.15) {
+      showFigures('Hampir tiba', `${Math.max(10, Math.round(straightKm * 100) * 10)} m`);
+    } else {
+      const km = haversineKm(amb, target, 1.28);
+      showFigures(`${estimateDurationMin(km)} min`, km < 1 ? `${Math.round(km * 1000)} m` : `${km.toFixed(1)} km`);
+    }
+  } else {
+    showFigures('-', '-');
+  }
+
+  const age = Date.now() - new Date(loc.updated_at).getTime();
+  let note = `Anggaran dari lokasi GPS ambulans, dikemas kini ${minutesAgo(loc.updated_at)}.`;
+  if (age > TRACK_STALE_MS) note = `Lokasi terakhir ${minutesAgo(loc.updated_at)}. Isyarat telefon pemandu mungkin terputus.`;
+  else if (data.trip_status === 'arrived_pickup') note = `Lokasi ambulans dikemas kini ${minutesAgo(loc.updated_at)}.`;
+  setTrackNote(note);
 }
 
 function initOrUpdateCustomerLiveMap(booking) {
   const mapCanvas = document.getElementById('customerLiveMapCanvas');
   if (!mapCanvas || typeof L === 'undefined') return;
 
-  const defaultCoords = [6.1256, 102.2482]; // Kota Bharu
-  const pickup = booking.pickup_coordinates || defaultCoords;
+  const pickup = parseCoords(booking.pickup_confirmed_coords)
+    || parseCoords(booking.pickup_coordinates)
+    || [6.1256, 102.2482]; // Kota Bharu, only to centre an empty map
 
   if (!customerLiveMap) {
     customerLiveMap = L.map('customerLiveMapCanvas', {
@@ -1058,17 +1171,46 @@ function initOrUpdateCustomerLiveMap(booking) {
     customerLiveMap.invalidateSize();
   }
 
-  // Clear previous markers
   customerLiveMap.eachLayer((layer) => {
     if (layer instanceof L.Marker || layer instanceof L.Polyline) {
       customerLiveMap.removeLayer(layer);
     }
   });
+}
 
-  // Pickup marker
-  L.marker(pickup, {
-    title: 'Lokasi Pengambilan'
-  }).addTo(customerLiveMap).bindPopup(`<b>Lokasi Pengambilan</b><br>${booking.origin_name || ''}`).openPopup();
+let customerAmbMarker = null;
+let customerTargetMarker = null;
+
+function drawCustomerLivePositions(amb, target, targetLabel) {
+  if (!customerLiveMap || typeof L === 'undefined') return;
+  if (target) {
+    if (!customerTargetMarker || !customerLiveMap.hasLayer(customerTargetMarker)) {
+      customerTargetMarker = L.marker(target, { title: targetLabel }).addTo(customerLiveMap);
+    } else {
+      customerTargetMarker.setLatLng(target);
+    }
+    customerTargetMarker.bindPopup(`<b>${escapeHtml(targetLabel)}</b>`);
+  }
+  if (amb) {
+    const icon = L.divIcon({
+      className: '',
+      html: '<div style="background:#C61E2F;color:#fff;border-radius:50%;width:32px;height:32px;display:flex;align-items:center;justify-content:center;border:2px solid #fff;box-shadow:0 3px 8px rgba(15,23,42,0.35);font-size:16px;">🚑</div>',
+      iconSize: [32, 32],
+      iconAnchor: [16, 16]
+    });
+    if (!customerAmbMarker || !customerLiveMap.hasLayer(customerAmbMarker)) {
+      customerAmbMarker = L.marker(amb, { icon, title: 'Ambulans' }).addTo(customerLiveMap);
+    } else {
+      customerAmbMarker.setLatLng(amb);
+    }
+  }
+  // Frame both points once; after that, leave the view to the user.
+  if (!liveTrack?.fitted) {
+    const pts = [amb, target].filter(Boolean);
+    if (pts.length > 1) customerLiveMap.fitBounds(pts, { padding: [36, 36] });
+    else if (pts.length === 1) customerLiveMap.setView(pts[0], 15);
+    if (amb && liveTrack) liveTrack.fitted = true;
+  }
 }
 
 /**

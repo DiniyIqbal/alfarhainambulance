@@ -11,7 +11,9 @@
   <link rel="manifest" href="/manifest.webmanifest">
   <meta name="theme-color" content="#C61E2F">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <!-- "default" = dark status-bar text on a light bar. black-translucent drew
+       white clock/battery text over the light top bar, where it disappeared. -->
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="AFAMS Pemandu">
 
   <!-- Google Fonts -->
@@ -608,7 +610,7 @@
               <span style="font-size:1.3rem;">📷</span>
               <div style="text-align:left;">
                 <div style="font-size:0.78rem;font-weight:800;color:var(--driver-text-heading);">Lampiran foto</div>
-                <div id="driverPhotoFilename" style="font-size:0.65rem;color:var(--driver-text-muted);">(Opsyenal) &rsaquo;</div>
+                <div id="driverPhotoFilename" style="font-size:0.68rem;color:var(--driver-text-muted);">Pilihan &rsaquo;</div>
               </div>
             </div>
           </button>

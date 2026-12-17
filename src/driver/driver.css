@@ -102,7 +102,13 @@ body.driver-body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  min-height: 58px;
+  /* driver.html uses viewport-fit=cover: keep the bar's buttons clear of the
+     iPhone notch / Dynamic Island and, in landscape, the side cut-outs.
+     env() is 0 on desktop and phones without a cut-out. */
+  padding-top: calc(10px + env(safe-area-inset-top, 0px));
+  padding-left: calc(14px + env(safe-area-inset-left, 0px));
+  padding-right: calc(14px + env(safe-area-inset-right, 0px));
+  min-height: calc(58px + env(safe-area-inset-top, 0px));
 }
 
 .driver-nav-brand-wrap {
@@ -306,6 +312,8 @@ body.driver-body {
   overflow-y: auto;
   overflow-x: hidden;
   padding: 12px 14px 28px;
+  padding-left: calc(14px + env(safe-area-inset-left, 0px));
+  padding-right: calc(14px + env(safe-area-inset-right, 0px));
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -492,9 +500,12 @@ body.driver-body {
 /* Two Column Subcards */
 .driver-two-col-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  /* minmax(0, ...) lets a column shrink below its content's natural width;
+     plain 1fr let the odometer input push the photo card off screen. */
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
 }
+.driver-two-col-grid > * { min-width: 0; }
 
 .driver-subcard {
   background-color: var(--driver-border-subtle);
@@ -849,6 +860,8 @@ body.driver-body {
 
 .driver-odometer-input {
   flex: 1;
+  width: 100%;
+  min-width: 0;
   background: none;
   border: none;
   font-size: 1.25rem;
@@ -995,10 +1008,18 @@ body.driver-body {
   justify-content: center;
   z-index: 1000;
   padding: 16px;
+  padding-top: calc(16px + env(safe-area-inset-top, 0px));
+  padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px));
 }
 
 .driver-modal-overlay.show {
   display: flex;
+}
+
+/* A tall sheet scrolls inside the visible area instead of under the notch. */
+.driver-modal-overlay .driver-modal-sheet {
+  max-height: calc(100dvh - 32px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  overflow-y: auto;
 }
 
 .driver-modal-sheet {

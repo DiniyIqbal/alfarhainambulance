@@ -23,7 +23,7 @@ import {
   updatePartnerTripProgress
 } from '../services/partnerAmbulanceService.js';
 import { createDeviceLocationTracker, WEAK_ACCURACY_M } from './deviceLocation.js';
-import { publishLiveLocation, clearLiveLocation } from '../services/liveLocationService.js';
+import { publishLiveLocation, clearLiveLocation, parseCoords } from '../services/liveLocationService.js';
 import { haversineKm, estimateDurationMin, fetchRoadRoute } from '../services/routingService.js';
 
 // Map centre when neither the phone nor the booking gives a position.
@@ -695,24 +695,6 @@ function updateMissionUI() {
   });
 }
 
-// Booking coordinates arrive as [lat, lng], {lat, lng} or a JSON string of either.
-function parseCoords(value) {
-  let v = value;
-  if (typeof v === 'string') {
-    try { v = JSON.parse(v); } catch (e) { return null; }
-  }
-  let lat;
-  let lng;
-  if (Array.isArray(v) && v.length >= 2) [lat, lng] = v.map(Number);
-  else if (v && typeof v === 'object') {
-    lat = Number(v.lat ?? v.latitude);
-    lng = Number(v.lng ?? v.lon ?? v.longitude);
-  }
-  if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return null;
-  if (lat === 0 && lng === 0) return null;
-  return [lat, lng];
-}
-
 function isTerminalBooking(b) {
   const st = String(b.status || '').toLowerCase();
   const bk = String(b.booking_status || b.bookingStatus || '').toLowerCase();
@@ -767,7 +749,7 @@ function showDriverToast(msg) {
   if (!toast) {
     toast = document.createElement('div');
     toast.id = 'driverSyncToast';
-    toast.style.cssText = 'position:fixed;top:16px;left:50%;transform:translateX(-50%);background:#1E293B;color:#fff;padding:10px 18px;border-radius:24px;font-size:0.82rem;font-weight:700;z-index:9999;box-shadow:0 8px 24px rgba(0,0,0,0.3);display:flex;align-items:center;gap:8px;border:1px solid #334155;transition:opacity 0.3s ease;';
+    toast.style.cssText = 'position:fixed;top:calc(16px + env(safe-area-inset-top, 0px));left:50%;max-width:calc(100% - 32px);transform:translateX(-50%);background:#1E293B;color:#fff;padding:10px 18px;border-radius:24px;font-size:0.82rem;font-weight:700;z-index:9999;box-shadow:0 8px 24px rgba(0,0,0,0.3);display:flex;align-items:center;gap:8px;border:1px solid #334155;transition:opacity 0.3s ease;';
     document.body.appendChild(toast);
   }
   toast.textContent = msg;

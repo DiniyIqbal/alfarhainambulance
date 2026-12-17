@@ -3,9 +3,48 @@
 // HQ portal reads it. One row per plate; the server fills in branch, user
 // and server time, and RLS limits a driver to its own plate.
 
-import { getSupabaseClient } from './supabaseClient.js';
+import { getSupabaseClient, getGuestBookingToken } from './supabaseClient.js';
 
 const TABLE = 'ambulance_live_locations';
+
+// Booking coordinates arrive as [lat, lng], {lat, lng} or a JSON string of either.
+export function parseCoords(value) {
+  let v = value;
+  if (typeof v === 'string') {
+    try { v = JSON.parse(v); } catch (e) { return null; }
+  }
+  let lat;
+  let lng;
+  if (Array.isArray(v) && v.length >= 2) {
+    [lat, lng] = v.map(Number);
+  } else if (v && typeof v === 'object') {
+    lat = Number(v.lat ?? v.latitude);
+    lng = Number(v.lng ?? v.lon ?? v.longitude);
+  }
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return null;
+  if (lat === 0 && lng === 0) return null;
+  return [lat, lng];
+}
+
+/**
+ * Patient / guest: the ambulance position for their own booking while it is on
+ * the road (RPC get_booking_live_location). data is null when the trip is not
+ * active or the caller does not own the booking.
+ */
+export async function fetchPatientLiveLocation(invoice) {
+  const supabase = getSupabaseClient();
+  if (!supabase) return { success: false, offline: true, data: null };
+  try {
+    const { data, error } = await supabase.rpc('get_booking_live_location', {
+      p_invoice: invoice,
+      p_token: getGuestBookingToken(invoice)
+    });
+    if (error) return { success: false, error: error.message, data: null };
+    return { success: true, data: data || null };
+  } catch (err) {
+    return { success: false, error: err.message, data: null };
+  }
+}
 
 function round(value, digits) {
   if (value == null || !Number.isFinite(value)) return null;
