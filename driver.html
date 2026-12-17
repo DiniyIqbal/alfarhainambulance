@@ -164,10 +164,10 @@
               </div>
               <div class="driver-status-texts">
                 <span class="driver-status-label">GPS</span>
-                <span class="driver-status-value">Aktif</span>
+                <span class="driver-status-value" id="dashGpsValue">Menyemak</span>
               </div>
             </div>
-            <span class="driver-status-green-dot"></span>
+            <span class="driver-status-green-dot is-wait" id="dashGpsDot" aria-hidden="true"></span>
           </div>
 
           <!-- Rangkaian -->
@@ -183,10 +183,10 @@
               </div>
               <div class="driver-status-texts">
                 <span class="driver-status-label">Rangkaian</span>
-                <span class="driver-status-value">Baik</span>
+                <span class="driver-status-value" id="dashNetValue">Baik</span>
               </div>
             </div>
-            <span class="driver-status-green-dot"></span>
+            <span class="driver-status-green-dot" id="dashNetDot" aria-hidden="true"></span>
           </div>
 
           <!-- Penyegerakan -->
@@ -627,20 +627,21 @@
           <span>›</span>
         </button>
 
-        <!-- Live GPS Indicator -->
-        <div class="driver-card" style="padding:10px 14px;background:#F8FAFC;">
-          <div style="display:flex;align-items:center;gap:10px;">
-            <div style="width:28px;height:28px;border-radius:50%;background:var(--driver-green-bg);color:var(--driver-green);display:flex;align-items:center;justify-content:center;font-size:0.9rem;">
-              📍
-            </div>
-            <div style="flex:1;">
-              <div style="font-size:0.78rem;font-weight:800;color:var(--driver-text-heading);display:flex;align-items:center;gap:6px;">
-                <span>GPS Aktif</span>
-                <span style="width:7px;height:7px;border-radius:50%;background:#10B981;box-shadow:0 0 6px #10B981;"></span>
-              </div>
-              <div style="font-size:0.68rem;color:var(--driver-text-muted);">Lokasi anda dikongsi secara langsung dengan Pusat Operasi HQ.</div>
+        <!-- Device location check: filled by driver.js from the phone's GPS -->
+        <div class="driver-card driver-gps-card" id="preTripGpsCard" data-gps-tone="wait">
+          <div class="driver-gps-row" aria-live="polite">
+            <span class="driver-gps-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
+                <circle cx="12" cy="10" r="3"></circle>
+              </svg>
+            </span>
+            <div class="driver-gps-texts">
+              <span class="driver-gps-title" id="preTripGpsTitle">Menyemak lokasi peranti</span>
+              <span class="driver-gps-desc" id="preTripGpsDesc">Sekejap, sedang menyemak kebenaran GPS telefon ini.</span>
             </div>
           </div>
+          <button type="button" class="driver-btn-outline driver-gps-action" id="btnPreTripGpsAction" hidden>Benarkan lokasi</button>
         </div>
 
         <!-- Primary Start Trip Action -->
@@ -692,26 +693,27 @@
                 <div style="font-size:1.05rem;font-weight:900;color:var(--driver-text-heading);" data-m="pickupShort">Kota Bharu</div>
               </div>
             </div>
-            <span class="driver-pill driver-pill-green">● Lokasi dikemas kini</span>
+            <span class="driver-pill driver-pill-amber" data-live-share>Menunggu GPS</span>
           </div>
 
           <div class="driver-stat-grid" style="margin-top:6px;">
             <div class="driver-stat-box">
-              <div class="driver-stat-icon-wrap">⏱️</div>
+              <div class="driver-stat-icon-wrap" aria-hidden="true">⏱️</div>
               <div class="driver-stat-info">
-                <span class="driver-stat-val">12 min</span>
+                <span class="driver-stat-val" id="liveEta04">-</span>
                 <span class="driver-stat-lbl">Anggaran tiba</span>
               </div>
             </div>
 
             <div class="driver-stat-box">
-              <div class="driver-stat-icon-wrap">🛣️</div>
+              <div class="driver-stat-icon-wrap" aria-hidden="true">🛣️</div>
               <div class="driver-stat-info">
-                <span class="driver-stat-val">8.2 km</span>
+                <span class="driver-stat-val" id="liveDist04">-</span>
                 <span class="driver-stat-lbl">Baki jarak</span>
               </div>
             </div>
           </div>
+          <p class="driver-live-note" id="liveNote04">Dikira daripada lokasi GPS telefon anda.</p>
         </div>
 
         <!-- Mini Stepper Indicator -->
@@ -759,7 +761,7 @@
         </div>
 
         <div class="driver-notice-box">
-          <span>ℹ️ Kemas kini status ketika berhenti.</span>
+          <span>ℹ️ Kemas kini status ketika berhenti. Biarkan apl ini terbuka supaya lokasi terus dihantar ke HQ.</span>
         </div>
       </section>
 
@@ -900,23 +902,27 @@
           </div>
         </div>
 
-        <!-- ETA & Remaining Distance Grid -->
+        <!-- ETA & Remaining Distance Grid (live from phone GPS) -->
         <div class="driver-stat-grid">
           <div class="driver-stat-box">
-            <div class="driver-stat-icon-wrap">⏱️</div>
+            <div class="driver-stat-icon-wrap" aria-hidden="true">⏱️</div>
             <div class="driver-stat-info">
-              <span class="driver-stat-val">9 min</span>
+              <span class="driver-stat-val" id="liveEta06">-</span>
               <span class="driver-stat-lbl">Anggaran tiba</span>
             </div>
           </div>
 
           <div class="driver-stat-box">
-            <div class="driver-stat-icon-wrap">🛣️</div>
+            <div class="driver-stat-icon-wrap" aria-hidden="true">🛣️</div>
             <div class="driver-stat-info">
-              <span class="driver-stat-val">4.1 km</span>
+              <span class="driver-stat-val" id="liveDist06">-</span>
               <span class="driver-stat-lbl">Jarak berbaki</span>
             </div>
           </div>
+        </div>
+        <div class="driver-live-row">
+          <p class="driver-live-note" id="liveNote06">Dikira daripada lokasi GPS telefon anda.</p>
+          <span class="driver-pill driver-pill-amber" data-live-share>Menunggu GPS</span>
         </div>
 
         <!-- Interactive Leaflet Map to Hospital -->
@@ -1406,6 +1412,20 @@
           <button type="button" class="driver-btn-outline driver-modal-close" style="flex:1;">Batal</button>
           <button type="button" class="driver-btn-primary" id="btnConfirmDecline" style="flex:1;background:#DC2626;">Hantar ke HQ</button>
         </div>
+      </div>
+    </div>
+
+    <!-- Modal: GPS could not be read when starting the trip -->
+    <div class="driver-modal-overlay" id="modalGpsRequired">
+      <div class="driver-modal-sheet" role="dialog" aria-modal="true" aria-labelledby="gpsModalTitle">
+        <h3 class="driver-modal-title" id="gpsModalTitle">Lokasi peranti tidak dikesan</h3>
+        <p class="driver-gps-modal-text" id="gpsModalReason">GPS telefon tidak memberi bacaan.</p>
+        <p class="driver-gps-modal-text">HQ menjejak ambulans melalui GPS telefon ini. Anda masih boleh bertolak, dan HQ akan dimaklumkan bahawa lokasi tidak dihantar.</p>
+        <div class="driver-modal-actions">
+          <button type="button" class="driver-btn-outline" id="btnGpsStartWithout" style="flex:1;">Mula tanpa GPS</button>
+          <button type="button" class="driver-btn-primary" id="btnGpsRetry" style="flex:1;">Cuba semula</button>
+        </div>
+        <button type="button" class="driver-gps-modal-cancel driver-modal-close">Batal, kekal di semakan</button>
       </div>
     </div>
 

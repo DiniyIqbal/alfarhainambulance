@@ -22,13 +22,26 @@ import {
   getPartnerState,
   updatePartnerTripProgress
 } from '../services/partnerAmbulanceService.js';
+import { createDeviceLocationTracker, WEAK_ACCURACY_M } from './deviceLocation.js';
+import { publishLiveLocation, clearLiveLocation } from '../services/liveLocationService.js';
+import { haversineKm, estimateDurationMin, fetchRoadRoute } from '../services/routingService.js';
 
-// Coordinates
-const COORDS = {
-  KOK_LANAS_HQ: [5.8234, 102.2471],
-  KOTA_BHARU_PICKUP: [6.1254, 102.2381],
-  HRPZ_II: [6.1265, 102.2464]
+// Map centre when neither the phone nor the booking gives a position.
+const HQ_COORDS = [5.8234, 102.2471];
+
+// Steps during which the phone's position is sent to HQ, with the trip_status
+// stored next to each fix.
+const LIVE_TRIP_STEPS = {
+  4: 'en_route_pickup',
+  5: 'arrived_pickup',
+  6: 'en_route_destination',
+  7: 'arrived_destination'
 };
+
+const locationTracker = createDeviceLocationTracker({
+  onPublish: (meta, fix) => publishLiveLocation(meta, fix),
+  onClear: (meta) => clearLiveLocation(meta.plate)
+});
 
 // Application State
 const state = {
@@ -66,9 +79,12 @@ const state = {
     crew: false
   },
   mapInstances: {
-    map04: null,
-    map06: null
-  }
+    mapCanvas04: null,
+    mapCanvas06: null
+  },
+  // Road route for the leg on screen, used to turn the GPS fix into ETA/distance.
+  legRoute: null, // { key, startStraightKm, roadKm, roadMin, isRealRoad, geometry, at }
+  mapHasDriverFix: false
 };
 
 document.addEventListener('DOMContentLoaded', async () => {
@@ -79,6 +95,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   initOdometerTracker();
   initModals();
   initFieldActions();
+  initDeviceLocationUi();
+  initNetworkStatus();
   updateMissionUI();
   renderActiveView();
   await initDriverRealtimeSync();
@@ -270,7 +288,9 @@ function clearMission() {
     ...state.activeMission,
     code: 'TIADA TUGASAN',
     status: 'Menunggu penerimaan',
-    tripStatus: ''
+    tripStatus: '',
+    pickupCoords: null,
+    destCoords: null
   };
   state.currentStep = 2;
   updateMissionUI();
@@ -299,23 +319,23 @@ function initStepActions() {
     });
   }
 
-  // Screen 03: Sahkan & Mula Perjalanan -> Move to Screen 04 (gated by 4/4 checklist)
+  // Screen 03: Sahkan & Mula Perjalanan -> Move to Screen 04
+  // (gated by the 4/4 checklist, then a GPS fix from this phone)
   const btnStartPickupTrip = document.getElementById('btnStartPickupTrip');
   if (btnStartPickupTrip) {
-    btnStartPickupTrip.addEventListener('click', async () => {
-      const total = document.querySelectorAll('#screen03Checklist .driver-check-item').length;
-      const checked = document.querySelectorAll('#screen03Checklist .driver-check-item.checked').length;
-      if (total > 0 && checked < total) {
-        showDriverToast(`⚠️ Sila lengkapkan semakan keselamatan (${checked}/${total}) sebelum bertolak.`);
-        return;
-      }
-      playSuccessChime();
-      state.activeMission.status = 'Menuju Lokasi';
-      state.currentStep = 4;
-      renderActiveView();
-      await syncDriverStepStatus('Menuju Lokasi');
-    });
+    btnStartPickupTrip.addEventListener('click', () => startPickupTripFlow());
   }
+
+  document.getElementById('btnGpsRetry')?.addEventListener('click', () => {
+    playClickSound();
+    closeModal('modalGpsRequired');
+    startPickupTripFlow();
+  });
+  document.getElementById('btnGpsStartWithout')?.addEventListener('click', () => {
+    playClickSound();
+    closeModal('modalGpsRequired');
+    beginPickupTrip({ withoutGps: true, reason: pendingGpsFailure });
+  });
 
   // Screen 04: Saya Sudah Tiba -> Move to Screen 05
   const btnArrivedPickup = document.getElementById('btnArrivedPickup');
@@ -482,6 +502,8 @@ function initStepActions() {
   if (btnSignOut) {
     btnSignOut.addEventListener('click', async () => {
       playClickSound();
+      // Remove the live position before the session token goes away.
+      await Promise.race([locationTracker.stopSharing(), new Promise((r) => setTimeout(r, 2500))]);
       await signOutUser();
       window.location.href = '/index.html';
     });
@@ -673,6 +695,24 @@ function updateMissionUI() {
   });
 }
 
+// Booking coordinates arrive as [lat, lng], {lat, lng} or a JSON string of either.
+function parseCoords(value) {
+  let v = value;
+  if (typeof v === 'string') {
+    try { v = JSON.parse(v); } catch (e) { return null; }
+  }
+  let lat;
+  let lng;
+  if (Array.isArray(v) && v.length >= 2) [lat, lng] = v.map(Number);
+  else if (v && typeof v === 'object') {
+    lat = Number(v.lat ?? v.latitude);
+    lng = Number(v.lng ?? v.lon ?? v.longitude);
+  }
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return null;
+  if (lat === 0 && lng === 0) return null;
+  return [lat, lng];
+}
+
 function isTerminalBooking(b) {
   const st = String(b.status || '').toLowerCase();
   const bk = String(b.booking_status || b.bookingStatus || '').toLowerCase();
@@ -686,6 +726,8 @@ function applyBookingToDriverState(booking, autoSwitch = false) {
     return;
   }
   const code = booking.invoice_number || booking.invoiceNumber || 'AMC-1043';
+  // Status echoes from this app carry only part of the row; keep what we know.
+  const prev = code === state.activeMission.code ? state.activeMission : {};
   state.activeMission = {
     ...state.activeMission,
     code,
@@ -696,6 +738,14 @@ function applyBookingToDriverState(booking, autoSwitch = false) {
     ambulancePlate: booking.plate_number || booking.plateNumber || state.activeMission.ambulancePlate || 'VPQ 7606',
     driverName: booking.driver_name || booking.driverName || state.activeMission.driverName || 'Abe Di',
     recordedDistance: booking.distance_km || booking.distanceKm || 0,
+    pickupCoords: parseCoords(booking.pickup_confirmed_coords)
+      || parseCoords(booking.pickup_coordinates)
+      || parseCoords(booking.route_snapshot?.pickupConfirmedCoords)
+      || parseCoords(booking.route_snapshot?.pickupCoords)
+      || prev.pickupCoords || null,
+    destCoords: parseCoords(booking.destination_coordinates)
+      || parseCoords(booking.route_snapshot?.destinationCoords)
+      || prev.destCoords || null,
     status: booking.status || 'Menunggu penerimaan',
     tripStatus: booking.trip_status || booking.tripStatus || ''
   };
@@ -921,56 +971,185 @@ function initOdometerTracker() {
 }
 
 // =====================================================================
-// 6. MAP ENGINE (LEAFLET INTEGRATION)
+// 6. TRIP MAP (phone GPS position -> booking pickup / destination)
 // =====================================================================
-function initLeafletMap(mapId, startCoords, endCoords) {
-  const container = document.getElementById(mapId);
+const AMB_MARKER_HTML = `<div style="background:#C61E2F;color:#fff;border-radius:50%;width:32px;height:32px;display:flex;align-items:center;justify-content:center;box-shadow:0 3px 8px rgba(15,23,42,0.35);border:2px solid #fff;font-size:16px;">🚑</div>`;
+const TARGET_MARKER_HTML = `<div style="background:#1E293B;color:#fff;border-radius:50%;width:30px;height:30px;display:flex;align-items:center;justify-content:center;box-shadow:0 3px 8px rgba(0,0,0,0.3);border:2px solid #fff;font-size:14px;">📍</div>`;
+
+// The leg shown on the current step: 4 = to the patient, 6 = to the hospital.
+function currentLeg() {
+  if (state.currentStep === 4) return { mapId: 'mapCanvas04', key: 'pickup', target: state.activeMission.pickupCoords };
+  if (state.currentStep === 6) return { mapId: 'mapCanvas06', key: 'dest', target: state.activeMission.destCoords };
+  return null;
+}
+
+function fixToCoords(fix) {
+  return fix ? [fix.lat, fix.lng] : null;
+}
+
+function initTripMap(leg) {
+  const container = document.getElementById(leg.mapId);
   if (!container) return;
 
-  // Cleanup old map if initialized
-  if (state.mapInstances[mapId]) {
-    if (typeof state.mapInstances[mapId].destroy === 'function') {
-      state.mapInstances[mapId].destroy();
-    } else if (typeof state.mapInstances[mapId].remove === 'function') {
-      state.mapInstances[mapId].remove();
-    }
-    state.mapInstances[mapId] = null;
+  const old = state.mapInstances[leg.mapId];
+  if (old) {
+    if (typeof old.destroy === 'function') old.destroy();
+    else if (typeof old.remove === 'function') old.remove();
+    state.mapInstances[leg.mapId] = null;
   }
 
-  const routePoints = [
-    startCoords,
-    [(startCoords[0] + endCoords[0]) / 2 + 0.005, (startCoords[1] + endCoords[1]) / 2 - 0.008],
-    endCoords
-  ];
+  const here = fixToCoords(locationTracker.getState().fix);
+  // Before the first GPS fix on the hospital leg, the pickup point is the best guess.
+  const start = here || (leg.key === 'dest' ? state.activeMission.pickupCoords : null);
+  const points = [start, leg.target].filter(Boolean);
+  state.mapHasDriverFix = Boolean(here);
 
-  // Initialize with Google Maps Controller
-  const mapCtrl = createGoogleAmcMap(mapId, {
-    center: startCoords,
-    zoom: 13,
+  const mapCtrl = createGoogleAmcMap(leg.mapId, {
+    center: points[0] || HQ_COORDS,
+    zoom: points.length ? 14 : 11,
     interactive: true,
     showNavigation: true,
     onReady: (ctrl) => {
-      ctrl.setRoute('driverRoute', routePoints, {
-        color: '#C61E2F',
-        width: 4.5,
-        opacity: 0.95
-      });
-
-      ctrl.addOrUpdateMarker('driverAmb', {
-        coords: startCoords,
-        customHtml: `<div style="background:#C61E2F;color:#fff;border-radius:50%;width:32px;height:32px;display:flex;align-items:center;justify-content:center;box-shadow:0 3px 10px rgba(198,30,47,0.4);border:2px solid #fff;font-size:16px;">🚑</div>`
-      });
-
-      ctrl.addOrUpdateMarker('driverTarget', {
-        coords: endCoords,
-        customHtml: `<div style="background:#1E293B;color:#fff;border-radius:50%;width:30px;height:30px;display:flex;align-items:center;justify-content:center;box-shadow:0 3px 8px rgba(0,0,0,0.3);border:2px solid #fff;font-size:14px;">📍</div>`
-      });
-
-      ctrl.fitBounds(routePoints, { top: 30, bottom: 30, left: 30, right: 30 });
+      if (leg.target) ctrl.addOrUpdateMarker('driverTarget', { coords: leg.target, customHtml: TARGET_MARKER_HTML });
+      if (here) ctrl.addOrUpdateMarker('driverAmb', { coords: here, customHtml: AMB_MARKER_HTML });
+      const route = routeForLeg(leg);
+      if (route?.geometry?.length > 1) {
+        ctrl.setRoute('driverRoute', route.geometry, { color: '#C61E2F', width: 4.5, opacity: route.isRealRoad ? 0.95 : 0.6 });
+      }
+      if (points.length > 1) ctrl.fitBounds(points, { top: 40, bottom: 30, left: 30, right: 30 });
     }
   });
 
-  state.mapInstances[mapId] = mapCtrl;
+  state.mapInstances[leg.mapId] = mapCtrl;
+  if (start && leg.target) ensureLegRoute(leg, start);
+}
+
+function legKey(leg) {
+  return `${state.activeMission.code}:${leg.key}`;
+}
+
+function routeForLeg(leg) {
+  return state.legRoute && state.legRoute.key === legKey(leg) ? state.legRoute : null;
+}
+
+let legRouteInFlight = null;
+
+// Road distance and time for the leg, fetched once and refreshed every few
+// minutes. Live figures scale it by how much straight-line distance is left.
+function ensureLegRoute(leg, start) {
+  const key = legKey(leg);
+  const cached = routeForLeg(leg);
+  if (cached && Date.now() - cached.at < 180000) return;
+  if (legRouteInFlight === key) return;
+  legRouteInFlight = key;
+  fetchRoadRoute(start, leg.target, leg.target)
+    .then((r) => {
+      if (!r) return;
+      state.legRoute = {
+        key,
+        startStraightKm: haversineKm(start, leg.target, 1),
+        roadKm: Number(r.leg1Km) || 0,
+        roadMin: Number(r.leg1DurationMin) || 0,
+        isRealRoad: Boolean(r.isRealRoad),
+        geometry: r.leg1Geometry || [start, leg.target],
+        at: Date.now()
+      };
+      const ctrl = state.mapInstances[leg.mapId];
+      const visible = currentLeg();
+      if (ctrl && visible && legKey(visible) === key && state.legRoute.geometry.length > 1) {
+        ctrl.setRoute('driverRoute', state.legRoute.geometry, { color: '#C61E2F', width: 4.5, opacity: state.legRoute.isRealRoad ? 0.95 : 0.6 });
+      }
+      renderLiveTripFigures();
+    })
+    .catch(() => { /* figures fall back to the straight-line estimate */ })
+    .finally(() => { if (legRouteInFlight === key) legRouteInFlight = null; });
+}
+
+function formatDistance(km) {
+  if (km < 1) return `${Math.max(10, Math.round((km * 1000) / 10) * 10)} m`;
+  return `${km.toFixed(1)} km`;
+}
+
+function formatMinutes(min) {
+  if (min < 1) return '< 1 min';
+  if (min < 60) return `${Math.round(min)} min`;
+  const h = Math.floor(min / 60);
+  const m = Math.round(min % 60);
+  return m ? `${h} j ${m} min` : `${h} j`;
+}
+
+// ETA / distance left on screens 04 and 06, from the latest phone fix.
+function renderLiveTripFigures() {
+  const leg = currentLeg();
+  if (!leg) return;
+  const suffix = leg.key === 'pickup' ? '04' : '06';
+  const etaEl = document.getElementById(`liveEta${suffix}`);
+  const distEl = document.getElementById(`liveDist${suffix}`);
+  const noteEl = document.getElementById(`liveNote${suffix}`);
+  if (!etaEl || !distEl || !noteEl) return;
+
+  const s = locationTracker.getState();
+  const here = fixToCoords(s.fix);
+
+  if (!leg.target) {
+    etaEl.textContent = '-';
+    distEl.textContent = '-';
+    noteEl.textContent = 'Tempahan ini tiada koordinat lokasi. Gunakan butang navigasi untuk alamat penuh.';
+    return;
+  }
+  if (!here) {
+    etaEl.textContent = '-';
+    distEl.textContent = '-';
+    noteEl.textContent = s.error === 'denied'
+      ? 'Akses lokasi disekat, jadi anggaran tidak dapat dikira.'
+      : 'Menunggu lokasi GPS telefon untuk mengira anggaran.';
+    return;
+  }
+
+  const straightKm = haversineKm(here, leg.target, 1);
+  const route = routeForLeg(leg);
+  let km;
+  let min;
+  if (route && route.isRealRoad && route.startStraightKm > 0.05) {
+    const ratio = Math.min(1.5, straightKm / route.startStraightKm);
+    km = route.roadKm * ratio;
+    min = route.roadMin * ratio;
+  } else {
+    km = haversineKm(here, leg.target, 1.28);
+    min = estimateDurationMin(km);
+  }
+
+  if (straightKm < 0.15) {
+    distEl.textContent = formatDistance(straightKm);
+    etaEl.textContent = 'Hampir tiba';
+  } else {
+    distEl.textContent = formatDistance(km);
+    etaEl.textContent = formatMinutes(min);
+  }
+
+  const parts = [route?.isRealRoad
+    ? 'Anggaran ikut jalan raya, dari lokasi GPS telefon anda.'
+    : 'Anggaran kasar dari lokasi GPS telefon anda.'];
+  if (s.fix.accuracy > WEAK_ACCURACY_M) parts.push(`Isyarat GPS lemah (±${Math.round(s.fix.accuracy)} m).`);
+  noteEl.textContent = parts.join(' ');
+
+  if (!route || Date.now() - route.at > 180000) ensureLegRoute(leg, here);
+}
+
+// Move the ambulance pin as fixes arrive, without re-fitting the view each time.
+function updateMapDriverMarker() {
+  const leg = currentLeg();
+  if (!leg || state.activeTab !== 'tugasan') return;
+  const ctrl = state.mapInstances[leg.mapId];
+  const here = fixToCoords(locationTracker.getState().fix);
+  if (!ctrl || !here) return;
+  ctrl.addOrUpdateMarker('driverAmb', { coords: here, customHtml: AMB_MARKER_HTML });
+  if (!state.mapHasDriverFix) {
+    state.mapHasDriverFix = true;
+    const pts = [here, leg.target].filter(Boolean);
+    if (pts.length > 1) ctrl.fitBounds(pts, { top: 40, bottom: 30, left: 30, right: 30 });
+    else ctrl.panTo(here);
+  }
 }
 
 function launchExternalNav(leg) {
@@ -1010,15 +1189,11 @@ function renderActiveView() {
     if (targetScreen) targetScreen.classList.add('active');
     updateHeaderTitle(state.currentStep);
 
-    // Initialize maps for screens 04 & 06
-    if (state.currentStep === 4) {
-      setTimeout(() => {
-        initLeafletMap('mapCanvas04', COORDS.KOK_LANAS_HQ, COORDS.KOTA_BHARU_PICKUP);
-      }, 100);
-    } else if (state.currentStep === 6) {
-      setTimeout(() => {
-        initLeafletMap('mapCanvas06', COORDS.KOTA_BHARU_PICKUP, COORDS.HRPZ_II);
-      }, 100);
+    // Maps on screens 04 & 06 follow this phone's GPS
+    const leg = currentLeg();
+    if (leg) {
+      setTimeout(() => initTripMap(leg), 100);
+      renderLiveTripFigures();
     }
   } else if (state.activeTab === 'rekod') {
     if (navBrandEl) navBrandEl.style.display = 'none';
@@ -1033,6 +1208,8 @@ function renderActiveView() {
     if (screenProfil) screenProfil.classList.add('active');
     if (headerTitleEl) headerTitleEl.textContent = 'Profil Pemandu';
   }
+
+  syncLocationSharing();
 }
 
 function updateHeaderTitle(step) {
@@ -1205,8 +1382,15 @@ function initModals() {
   }
 }
 
+const HQ_NOTE_KINDS = {
+  decline: { action: 'driver_declined', type: 'DRIVER_DECLINED' },
+  issue: { action: 'driver_issue', type: 'DRIVER_ISSUE' },
+  no_gps: { action: 'trip_started_without_gps', type: 'DRIVER_NO_GPS' }
+};
+
 async function notifyHqFromDriver(code, kind, title, detail) {
-  const res = await appendDriverAuditNote(code, { action: kind === 'decline' ? 'driver_declined' : 'driver_issue', note: detail });
+  const k = HQ_NOTE_KINDS[kind] || HQ_NOTE_KINDS.issue;
+  const res = await appendDriverAuditNote(code, { action: k.action, note: detail });
   if (!res.success) return false;
   createInAppNotification({
     bookingRef: code,
@@ -1214,7 +1398,7 @@ async function notifyHqFromDriver(code, kind, title, detail) {
     recipientRole: 'admin',
     title: `${title}: ${code}`,
     message: detail || title,
-    notificationType: kind === 'decline' ? 'DRIVER_DECLINED' : 'DRIVER_ISSUE'
+    notificationType: k.type
   });
   return true;
 }
@@ -1222,4 +1406,279 @@ async function notifyHqFromDriver(code, kind, title, detail) {
 function openModal(id) {
   const el = document.getElementById(id);
   if (el) el.classList.add('show');
+}
+
+function closeModal(id) {
+  document.getElementById(id)?.classList.remove('show');
+}
+
+// =====================================================================
+// 9. DEVICE LOCATION (trip start check, live sharing, status UI)
+// =====================================================================
+const GPS_FAILURE_TEXT = {
+  denied: 'Akses lokasi untuk laman ini disekat. Benarkan Lokasi dalam tetapan pelayar (ikon di sebelah alamat laman), kemudian tekan Cuba semula.',
+  timeout: 'GPS tidak memberi bacaan dalam masa 15 saat. Pastikan Lokasi telefon dihidupkan, atau bergerak ke kawasan terbuka.',
+  unavailable: 'Telefon tidak dapat menentukan lokasi. Hidupkan Lokasi dalam tetapan telefon, kemudian tekan Cuba semula.',
+  insecure: 'Apl ini dibuka tanpa sambungan selamat (https), jadi pelayar tidak membenarkan GPS.',
+  unsupported: 'Pelayar ini tidak menyokong GPS.'
+};
+const GPS_FAILURE_SHORT = {
+  denied: 'akses lokasi disekat',
+  timeout: 'tiada bacaan GPS',
+  unavailable: 'lokasi tidak tersedia',
+  insecure: 'sambungan tidak selamat',
+  unsupported: 'pelayar tiada GPS'
+};
+
+let pendingGpsFailure = '';
+let tripStartInFlight = false;
+
+function preTripChecklistComplete() {
+  const total = document.querySelectorAll('#screen03Checklist .driver-check-item').length;
+  const checked = document.querySelectorAll('#screen03Checklist .driver-check-item.checked').length;
+  if (total > 0 && checked < total) {
+    showDriverToast(`⚠️ Sila lengkapkan semakan keselamatan (${checked}/${total}) sebelum bertolak.`);
+    return false;
+  }
+  return true;
+}
+
+function setStartButtonBusy(busy) {
+  const btn = document.getElementById('btnStartPickupTrip');
+  if (!btn) return;
+  if (busy) {
+    if (!btn.dataset.idleHtml) btn.dataset.idleHtml = btn.innerHTML;
+    btn.disabled = true;
+    btn.setAttribute('aria-busy', 'true');
+    btn.textContent = 'Mengesan lokasi peranti...';
+  } else {
+    if (btn.dataset.idleHtml) btn.innerHTML = btn.dataset.idleHtml;
+    delete btn.dataset.idleHtml;
+    btn.removeAttribute('aria-busy');
+    updateChecklistProgress();
+  }
+}
+
+// "Sahkan & mula perjalanan": checklist first, then a GPS fix from this phone.
+async function startPickupTripFlow() {
+  if (tripStartInFlight) return;
+  if (!preTripChecklistComplete()) return;
+
+  const s = locationTracker.getState();
+  let failure = '';
+  if (s.support !== 'ok') {
+    failure = s.support;
+  } else if (!locationTracker.hasFreshFix()) {
+    tripStartInFlight = true;
+    setStartButtonBusy(true);
+    try {
+      await locationTracker.getFix({ timeoutMs: 15000 });
+    } catch (err) {
+      failure = GPS_FAILURE_TEXT[err.message] ? err.message : 'unavailable';
+    } finally {
+      tripStartInFlight = false;
+      setStartButtonBusy(false);
+    }
+  }
+
+  if (failure) {
+    showGpsRequiredModal(failure);
+    return;
+  }
+  await beginPickupTrip({ withoutGps: false });
+}
+
+function showGpsRequiredModal(failure) {
+  pendingGpsFailure = failure;
+  const reasonEl = document.getElementById('gpsModalReason');
+  if (reasonEl) reasonEl.textContent = GPS_FAILURE_TEXT[failure] || GPS_FAILURE_TEXT.unavailable;
+  // Retrying cannot help when the browser itself cannot read GPS.
+  const retryBtn = document.getElementById('btnGpsRetry');
+  const canRetry = !['insecure', 'unsupported'].includes(failure);
+  if (retryBtn) retryBtn.hidden = !canRetry;
+  playAlertSound();
+  openModal('modalGpsRequired');
+  (canRetry ? retryBtn : document.getElementById('btnGpsStartWithout'))?.focus();
+}
+
+async function beginPickupTrip({ withoutGps, reason = '' }) {
+  const code = state.activeMission.code;
+  playSuccessChime();
+  state.activeMission.status = 'Menuju Lokasi';
+  state.currentStep = 4;
+  renderActiveView();
+  await syncDriverStepStatus('Menuju Lokasi');
+  if (!code || code === 'TIADA TUGASAN') return;
+
+  if (withoutGps) {
+    const detail = `Pemandu bertolak tanpa lokasi GPS (${GPS_FAILURE_SHORT[reason] || 'lokasi tidak tersedia'}).`;
+    const ok = await notifyHqFromDriver(code, 'no_gps', 'Bertolak tanpa GPS', detail);
+    showDriverToast(ok
+      ? 'HQ dimaklumkan bahawa lokasi tidak dihantar. Hubungi HQ jika perlu.'
+      : 'HQ belum dimaklumkan tentang GPS. Sila hubungi HQ.');
+    return;
+  }
+
+  const fix = locationTracker.getState().fix;
+  if (fix) {
+    const acc = fix.accuracy != null ? ` (ketepatan ±${Math.round(fix.accuracy)} m)` : '';
+    appendDriverAuditNote(code, {
+      action: 'trip_start_location',
+      lat: Number(fix.lat.toFixed(6)),
+      lng: Number(fix.lng.toFixed(6)),
+      accuracy_m: fix.accuracy != null ? Math.round(fix.accuracy) : null,
+      note: `Perjalanan dimulakan di ${fix.lat.toFixed(5)}, ${fix.lng.toFixed(5)}${acc}.`
+    }).catch(() => { /* the live position still reaches HQ */ });
+  }
+}
+
+// Share the phone's position while a trip is under way (screens 04 to 07).
+// On the pre-trip screen, warm the GPS up if permission is already granted.
+function syncLocationSharing() {
+  const m = state.activeMission;
+  const hasMission = Boolean(m.code && m.code !== 'TIADA TUGASAN');
+  const tripStatus = hasMission ? LIVE_TRIP_STEPS[state.currentStep] : null;
+
+  if (tripStatus) {
+    locationTracker.startSharing({ plate: m.ambulancePlate, invoice: m.code, tripStatus });
+    return;
+  }
+  locationTracker.stopSharing();
+  if (hasMission && state.currentStep === 3) {
+    locationTracker.refreshPermission().then((perm) => {
+      if (perm === 'granted' && state.currentStep === 3) locationTracker.startWatch();
+    });
+  } else {
+    locationTracker.stopWatch();
+  }
+}
+
+function describeGps(s) {
+  const acc = s.fix?.accuracy != null ? Math.round(s.fix.accuracy) : null;
+  if (s.support === 'unsupported') {
+    return { tone: 'bad', title: 'Peranti tidak menyokong GPS', desc: 'Pelayar ini tidak boleh membaca lokasi. Maklumkan HQ sebelum bertolak.', dash: ['Tiada', 'is-off'] };
+  }
+  if (s.support === 'insecure') {
+    return { tone: 'bad', title: 'GPS memerlukan sambungan selamat', desc: 'Buka apl ini melalui alamat https:// supaya telefon boleh berkongsi lokasi.', dash: ['Tiada', 'is-off'] };
+  }
+  if (s.permission === 'denied' || s.error === 'denied') {
+    return { tone: 'bad', title: 'Akses lokasi disekat', desc: GPS_FAILURE_TEXT.denied, action: 'Cuba semula', dash: ['Disekat', 'is-bad'] };
+  }
+  if (s.locating && !s.fix) {
+    return { tone: 'wait', title: 'Mencari isyarat GPS', desc: 'Pastikan Lokasi telefon dihidupkan. Isyarat lebih lambat di dalam bangunan.', dash: ['Mencari', 'is-wait'] };
+  }
+  if (s.fix && !s.error) {
+    if (acc != null && acc > WEAK_ACCURACY_M) {
+      return { tone: 'wait', title: 'Isyarat GPS lemah', desc: `Ketepatan ±${acc} m. Bergerak ke kawasan terbuka untuk bacaan lebih tepat.`, dash: ['Lemah', 'is-wait'] };
+    }
+    const accText = acc != null ? `Ketepatan ±${acc} m. ` : '';
+    return s.sharing
+      ? { tone: 'ok', title: 'Lokasi peranti dikesan', desc: `${accText}Lokasi dihantar ke HQ sepanjang perjalanan.`, dash: ['Dikongsi', ''] }
+      : { tone: 'ok', title: 'Lokasi peranti dikesan', desc: `${accText}Lokasi mula dihantar ke HQ sebaik anda bertolak.`, dash: ['Sedia', ''] };
+  }
+  if (s.error === 'timeout' || s.error === 'unavailable') {
+    return { tone: 'bad', title: 'GPS tidak memberi bacaan', desc: GPS_FAILURE_TEXT[s.error], action: 'Cuba semula', dash: ['Tiada isyarat', 'is-bad'] };
+  }
+  if (s.permission === 'granted') {
+    return { tone: 'wait', title: 'Lokasi dibenarkan', desc: 'Menunggu bacaan pertama GPS telefon ini.', dash: ['Sedia', 'is-wait'] };
+  }
+  return { tone: 'wait', title: 'Lokasi belum dibenarkan', desc: 'Benarkan akses lokasi supaya HQ boleh menjejak ambulans sepanjang perjalanan.', action: 'Benarkan lokasi', dash: ['Belum dibenarkan', 'is-wait'] };
+}
+
+function timeAgo(ms) {
+  const sec = Math.max(0, Math.round((Date.now() - ms) / 1000));
+  if (sec < 60) return `${sec} s lalu`;
+  return `${Math.round(sec / 60)} min lalu`;
+}
+
+function describeShare(s) {
+  if (!s.sharing) return { cls: 'driver-pill-amber', text: 'Belum dihantar' };
+  if (!s.fix) {
+    return s.error === 'denied'
+      ? { cls: 'driver-pill-red', text: 'GPS disekat' }
+      : { cls: 'driver-pill-amber', text: 'Menunggu GPS' };
+  }
+  const { status, lastSentAt } = s.share;
+  if (status === 'error') return { cls: 'driver-pill-red', text: 'Gagal dihantar ke HQ' };
+  if (status === 'offline') {
+    return navigator.onLine === false
+      ? { cls: 'driver-pill-amber', text: 'Luar talian, akan cuba semula' }
+      : { cls: 'driver-pill-amber', text: 'Pelayan tidak disambung' };
+  }
+  if (lastSentAt) return { cls: 'driver-pill-green', text: `Dihantar ke HQ ${timeAgo(lastSentAt)}` };
+  return { cls: 'driver-pill-amber', text: 'Menghantar lokasi...' };
+}
+
+function renderLocationUi() {
+  const s = locationTracker.getState();
+  const g = describeGps(s);
+
+  const card = document.getElementById('preTripGpsCard');
+  if (card) {
+    card.dataset.gpsTone = g.tone;
+    const titleEl = document.getElementById('preTripGpsTitle');
+    const descEl = document.getElementById('preTripGpsDesc');
+    const actionBtn = document.getElementById('btnPreTripGpsAction');
+    if (titleEl) titleEl.textContent = g.title;
+    if (descEl) descEl.textContent = g.desc;
+    if (actionBtn) {
+      actionBtn.hidden = !g.action;
+      if (g.action) actionBtn.textContent = g.action;
+    }
+  }
+
+  const dashVal = document.getElementById('dashGpsValue');
+  const dashDot = document.getElementById('dashGpsDot');
+  if (dashVal) dashVal.textContent = g.dash[0];
+  if (dashDot) dashDot.className = `driver-status-green-dot ${g.dash[1]}`.trim();
+
+  const share = describeShare(s);
+  document.querySelectorAll('[data-live-share]').forEach((el) => {
+    el.className = `driver-pill ${share.cls}`;
+    el.textContent = share.text;
+  });
+
+  renderLiveTripFigures();
+  updateMapDriverMarker();
+}
+
+function initDeviceLocationUi() {
+  locationTracker.subscribe(renderLocationUi);
+  locationTracker.refreshPermission();
+
+  document.getElementById('btnPreTripGpsAction')?.addEventListener('click', () => {
+    playClickSound();
+    locationTracker.getFix({ timeoutMs: 15000 })
+      .then(() => { if (state.currentStep === 3) locationTracker.startWatch(); })
+      .catch(() => { /* the card shows the reason */ });
+  });
+
+  // Keep "Dihantar ke HQ x s lalu" current between fixes.
+  setInterval(() => {
+    if (locationTracker.getState().sharing) renderLocationUi();
+  }, 5000);
+}
+
+function initNetworkStatus() {
+  const valEl = document.getElementById('dashNetValue');
+  const dotEl = document.getElementById('dashNetDot');
+  if (!valEl || !dotEl) return;
+  const conn = navigator.connection;
+  const render = () => {
+    let text = 'Baik';
+    let cls = '';
+    if (navigator.onLine === false) {
+      text = 'Luar talian';
+      cls = 'is-bad';
+    } else if (conn && ['slow-2g', '2g'].includes(conn.effectiveType)) {
+      text = 'Lemah';
+      cls = 'is-wait';
+    }
+    valEl.textContent = text;
+    dotEl.className = `driver-status-green-dot ${cls}`.trim();
+  };
+  window.addEventListener('online', render);
+  window.addEventListener('offline', render);
+  conn?.addEventListener?.('change', render);
+  render();
 }

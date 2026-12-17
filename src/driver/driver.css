@@ -1275,6 +1275,100 @@ body.driver-body {
   background: #10B981;
   flex-shrink: 0;
 }
+.driver-status-green-dot.is-wait { background: var(--driver-amber); }
+.driver-status-green-dot.is-bad { background: var(--driver-red); }
+.driver-status-green-dot.is-off { background: var(--driver-text-dim); }
+
+/* Device location card (pre-trip). Tone follows the GPS state:
+   ok = fix ready, wait = checking / weak, bad = blocked or no reading. */
+.driver-gps-card { gap: 10px; }
+.driver-gps-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+.driver-gps-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  background: var(--driver-amber-bg);
+  color: #92400E;
+}
+.driver-gps-card[data-gps-tone="ok"] .driver-gps-icon { background: var(--driver-green-bg); color: #047857; }
+.driver-gps-card[data-gps-tone="bad"] .driver-gps-icon { background: var(--driver-red-light); color: var(--driver-red); }
+.driver-gps-texts {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.driver-gps-title {
+  font-size: 0.86rem;
+  font-weight: 800;
+  color: var(--driver-text-heading);
+}
+.driver-gps-desc {
+  font-size: 0.74rem;
+  line-height: 1.45;
+  color: var(--driver-text-muted);
+}
+.driver-gps-action {
+  min-height: 44px;
+  padding: 10px 16px;
+  font-size: 0.84rem;
+}
+.driver-gps-card[data-gps-tone="wait"] .driver-gps-icon svg { animation: driver-gps-pulse 1.6s ease-in-out infinite; }
+@keyframes driver-gps-pulse { 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) {
+  .driver-gps-card[data-gps-tone="wait"] .driver-gps-icon svg { animation: none; }
+}
+
+/* Live ETA / distance footnote and the "sent to HQ" pill on screens 04 & 06 */
+.driver-live-note {
+  font-size: 0.7rem;
+  line-height: 1.4;
+  color: var(--driver-text-muted);
+}
+.driver-live-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 0 2px;
+}
+.driver-live-row .driver-live-note { flex: 1 1 160px; }
+
+.driver-gps-modal-text {
+  font-size: 0.8rem;
+  line-height: 1.5;
+  color: var(--driver-text-body);
+  margin-bottom: 10px;
+}
+.driver-gps-modal-cancel {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 8px;
+  background: none;
+  border: 0;
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--driver-text-muted);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.driver-gps-modal-cancel:hover { color: var(--driver-text-heading); }
+.driver-btn-primary[aria-busy="true"] { cursor: progress; }
+/* Button classes set display:flex, which would beat the hidden attribute. */
+.driver-gps-action[hidden],
+#modalGpsRequired button[hidden] { display: none; }
 
 /* Tugasan Seterusnya */
 .driver-next-task-container {

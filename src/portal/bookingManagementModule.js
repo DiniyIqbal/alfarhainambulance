@@ -41,6 +41,8 @@ import {
   calculateTransportFare
 } from '../services/pricingService.js';
 
+import { mountLiveLocationPanel, unmountLiveLocationPanel } from './liveLocationPanel.js';
+
 let currentBookings = [];
 
 /** Read-only copy of the loaded bookings, for the dashboard and finance figures. */
@@ -496,6 +498,7 @@ export function closeBookingDetailDrawer() {
   }
 
   currentSelectedBookingId = null;
+  unmountLiveLocationPanel();
   document.querySelectorAll('#bookingsTableBody tr').forEach(r => r.classList.remove('selected-row'));
 }
 
@@ -1031,6 +1034,8 @@ export function renderBookingDetailDrawer(booking) {
             </div>
           </div>
 
+          ${booking.plate_number && !isCompleted ? `<div id="drawerLiveLocationSlot" aria-live="polite"></div>` : ''}
+
           <!-- Operational Transition Button for Active Trips -->
           ${booking.plate_number && !isCompleted ? `
             <div style="margin-top: 14px; padding-top: 12px; border-top: 1px solid #E2E8F0;">
@@ -1459,6 +1464,11 @@ export function renderBookingDetailDrawer(booking) {
       }
     });
   }
+
+  // Live ambulance position from the driver's phone (assigned, unfinished trips)
+  const liveSlot = document.getElementById('drawerLiveLocationSlot');
+  if (liveSlot) mountLiveLocationPanel(liveSlot, booking.plate_number, inv);
+  else unmountLiveLocationPanel();
 
   // Mission step progression button
   const btnStepProgress = document.getElementById('btnAdminStepProgress');
