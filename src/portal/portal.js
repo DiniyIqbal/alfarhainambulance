@@ -51,6 +51,7 @@ import { playCalculateChime, playEmergencyAlertSiren, playSuccessChime } from '.
 import { initBookingManagementModule, renderBookingDashboard, getBookingsSnapshot, openBookingDetailDrawer, reloadAdminBookings } from './bookingManagementModule.js';
 import { deriveCustomerStatus } from '../services/bookingManagementService.js';
 import { loadDriverAdminData, reviewDriver, createDriverInvitation, actOnDriverInvitation } from './driverAdminService.js';
+import { initStaffAdminModule, showStaffAdminPanel } from './staffAdminModule.js';
 import {
   PORTAL_NAV,
   findHubForView,
@@ -197,6 +198,7 @@ function applyStoredTheme() {
 }
 
 function initSettingsView() {
+  initStaffAdminModule({ getUser: () => portalState.currentUser, showToast });
   const themeLightRadio = document.getElementById('themePickerLight');
   const themeDarkRadio = document.getElementById('themePickerDark');
   const reduceMotionCheck = document.getElementById('cfgReduceMotion');
@@ -277,6 +279,7 @@ function initSettingsView() {
       setTextById('cfgRoleName', portalState.currentUser?.name || '-');
       setTextById('cfgRoleTitle', portalState.currentUser?.role || '-');
       setTextById('cfgRoleBranch', portalState.currentUser?.branch || '-');
+      showStaffAdminPanel();
     } else if (activeTab === 'log') {
       const logBox = document.getElementById('settingsActivityLogList');
       if (logBox) {

@@ -572,6 +572,65 @@
                 </div>
               </div>
 
+              <!-- PIC accounts that can sign in to this portal (staff_roles via /api/admin/staff) -->
+              <div class="portal-card pic-card" data-settings-section="pengguna" hidden>
+                <div class="pic-head">
+                  <div>
+                    <h3 class="card-heading">PIC portal HQ</h3>
+                    <p class="card-subheading">Pegawai yang boleh log masuk dan mengurus portal ini. Peranan menentukan apa yang boleh mereka buat.</p>
+                  </div>
+                  <button type="button" class="btn-save-teal" id="btnPicAdd" hidden>+ Tambah PIC</button>
+                </div>
+
+                <!-- Add PIC form -->
+                <form class="pic-form" id="picAddForm" hidden novalidate>
+                  <h4 class="pic-form-title">PIC baharu</h4>
+                  <div class="pic-form-grid">
+                    <div class="form-group-block">
+                      <label class="form-item-label" for="picAddName">Nama penuh</label>
+                      <input type="text" class="form-input-element" id="picAddName" autocomplete="name" required>
+                    </div>
+                    <div class="form-group-block">
+                      <label class="form-item-label" for="picAddEmail">Emel log masuk</label>
+                      <input type="email" class="form-input-element" id="picAddEmail" autocomplete="off" required>
+                    </div>
+                    <div class="form-group-block">
+                      <label class="form-item-label" for="picAddRole">Peranan</label>
+                      <select class="form-select-element" id="picAddRole" data-pic-role></select>
+                      <span class="pic-hint" id="picAddRoleHint"></span>
+                    </div>
+                    <div class="form-group-block">
+                      <label class="form-item-label" for="picAddBranch">Cawangan</label>
+                      <select class="form-select-element" id="picAddBranch" data-pic-branch></select>
+                    </div>
+                    <div class="form-group-block pic-span-2">
+                      <label class="form-item-label" for="picAddPassword">Kata laluan sementara (pilihan)</label>
+                      <input type="text" class="form-input-element" id="picAddPassword" autocomplete="new-password" minlength="10" placeholder="Kosongkan untuk jana secara automatik">
+                      <span class="pic-hint">Sekurang-kurangnya 10 aksara. Jika emel ini sudah ada akaun, kata laluannya tidak diubah.</span>
+                    </div>
+                  </div>
+                  <p class="pic-form-error" id="picAddError" role="alert" hidden></p>
+                  <div class="pic-form-actions">
+                    <button type="button" class="btn-cancel-flat" id="btnPicAddCancel">Batal</button>
+                    <button type="submit" class="btn-save-teal" id="btnPicAddSubmit">Cipta akaun PIC</button>
+                  </div>
+                </form>
+
+                <!-- Shown once after the server generates a password -->
+                <div class="pic-secret" id="picSecretBox" role="status" hidden>
+                  <p class="pic-secret-title" id="picSecretTitle">Akaun dicipta</p>
+                  <p class="pic-secret-text">Kata laluan sementara (dipaparkan sekali sahaja). Berikan kepada PIC secara peribadi dan minta mereka menukarnya selepas log masuk.</p>
+                  <div class="pic-secret-row">
+                    <code class="pic-secret-code" id="picSecretCode"></code>
+                    <button type="button" class="btn-draft-action" id="btnPicCopySecret">Salin</button>
+                    <button type="button" class="btn-cancel-flat" id="btnPicHideSecret">Tutup</button>
+                  </div>
+                </div>
+
+                <div id="picListStatus" class="pic-status" aria-live="polite"></div>
+                <div id="picList" class="pic-list"></div>
+              </div>
+
               <!-- Card 5: Log Aktiviti (Settings Tab) -->
               <div class="portal-card" data-settings-section="log" hidden>
                 <h3 class="card-heading">Log Aktiviti Portal</h3>

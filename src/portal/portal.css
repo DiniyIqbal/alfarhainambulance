@@ -6033,6 +6033,139 @@ button.auth-forgot-link {
   font-size: 0.85rem;
 }
 
+/* ---- Tetapan > Pengguna: PIC portal accounts (staffAdminModule.js) ---- */
+.pic-card { margin-top: 16px; }
+.pic-card [hidden] { display: none !important; }
+.pic-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.pic-head .card-subheading { margin-bottom: 12px; max-width: 52ch; }
+.pic-head .btn-save-teal { min-height: 40px; white-space: nowrap; }
+
+.pic-form,
+.pic-editor {
+  background: var(--bg-app);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 16px;
+  margin-bottom: 14px;
+}
+.pic-editor { grid-column: 1 / -1; margin: 10px 0 0; }
+.pic-form-title { font-size: 0.9rem; font-weight: 800; color: var(--text-main); margin-bottom: 12px; }
+.pic-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 14px;
+}
+.pic-span-2 { grid-column: 1 / -1; }
+.pic-form .form-input-element,
+.pic-form .form-select-element,
+.pic-editor .form-input-element,
+.pic-editor .form-select-element { min-height: 40px; }
+.pic-form .form-input-element:focus-visible,
+.pic-form .form-select-element:focus-visible,
+.pic-editor .form-input-element:focus-visible,
+.pic-editor .form-select-element:focus-visible {
+  outline: 2px solid var(--amc-btn);
+  outline-offset: 1px;
+}
+.pic-hint { font-size: 0.74rem; color: var(--text-label); line-height: 1.4; }
+.pic-form-error {
+  margin-top: 12px;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--badge-pink-bg);
+  color: var(--badge-pink-txt);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+.pic-form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 14px;
+}
+.pic-form-actions button { min-height: 40px; }
+.pic-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  font-size: 0.84rem;
+  color: var(--text-main);
+  cursor: pointer;
+}
+.pic-toggle input { width: 18px; height: 18px; accent-color: var(--amc-btn); cursor: pointer; }
+.pic-toggle input:disabled, .pic-editor select:disabled { cursor: not-allowed; }
+
+.pic-secret {
+  border: 1px solid var(--badge-green-txt);
+  background: var(--badge-green-bg);
+  color: var(--badge-green-txt);
+  border-radius: var(--radius-md);
+  padding: 14px 16px;
+  margin-bottom: 14px;
+}
+.pic-secret-title { font-weight: 800; font-size: 0.88rem; }
+.pic-secret-text { font-size: 0.78rem; margin: 4px 0 10px; line-height: 1.45; }
+.pic-secret-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.pic-secret-code {
+  font-family: var(--font-mono);
+  font-size: 0.95rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  background: #FFFFFF;
+  color: #0F172A;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  user-select: all;
+}
+
+.pic-status .pic-muted { font-size: 0.82rem; color: var(--text-label); padding: 6px 0; }
+.pic-status .pic-error { font-size: 0.82rem; color: var(--badge-pink-txt); margin-bottom: 8px; font-weight: 600; }
+.pic-list { display: grid; gap: 8px; }
+.pic-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1.2fr) auto auto;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-card);
+}
+.pic-row.is-inactive .pic-who, .pic-row.is-inactive .pic-meta { opacity: 0.7; }
+.pic-who, .pic-meta { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.pic-name { font-weight: 800; font-size: 0.86rem; color: var(--text-main); overflow-wrap: anywhere; }
+.pic-self { font-weight: 600; color: var(--text-label); }
+.pic-email, .pic-branch { font-size: 0.76rem; color: var(--text-label); overflow-wrap: anywhere; }
+.pic-role { font-size: 0.8rem; font-weight: 700; color: var(--text-main); }
+.pic-state {
+  font-size: 0.74rem;
+  font-weight: 700;
+  padding: 3px 10px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.pic-state.is-on { background: var(--badge-green-bg); color: var(--badge-green-txt); }
+.pic-state.is-off { background: var(--badge-slate-bg); color: var(--badge-slate-txt); }
+.pic-state.is-warn { background: var(--badge-amber-bg); color: var(--badge-amber-txt); }
+.pic-manage-btn { min-height: 36px; justify-content: center; }
+
+@media (max-width: 640px) {
+  .pic-form-grid { grid-template-columns: minmax(0, 1fr); }
+  .pic-row { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+  .pic-who { grid-column: 1 / -1; }
+  .pic-meta { grid-column: 1; }
+  .pic-state { grid-column: 2; justify-self: end; }
+  .pic-manage-btn { grid-column: 1 / -1; width: 100%; min-height: 44px; }
+  .pic-head .btn-save-teal { width: 100%; min-height: 44px; margin-bottom: 12px; }
+}
+
 /* Light-mode WCAG AA contrast normalization */
 .admin-wiz-tab,
 .bk-sub,
