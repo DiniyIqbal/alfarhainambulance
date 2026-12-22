@@ -1501,9 +1501,15 @@
 
         <div class="rcpt-meta">
           <div><span class="rcpt-k">No. Invois</span><span class="rcpt-v rcpt-mono" id="invNumber">-</span></div>
-          <div><span class="rcpt-k">Tarikh</span><span class="rcpt-v" id="invDate">-</span></div>
-          <div><span class="rcpt-k">Pesakit</span><span class="rcpt-v" id="invPatientName">-</span></div>
+          <div><span class="rcpt-k">Tarikh tempahan</span><span class="rcpt-v" id="invDate">-</span></div>
+          <div id="invPatientCell"><span class="rcpt-k">Pesakit</span><span class="rcpt-v" id="invPatientName">-</span></div>
+          <div id="invPatientPhoneRow" hidden><span class="rcpt-k">Telefon</span><span class="rcpt-v" id="invPatientPhone">-</span></div>
         </div>
+
+        <section class="rcpt-trip" aria-labelledby="invTripTitle">
+          <h3 class="rcpt-section-title" id="invTripTitle">Butiran perjalanan</h3>
+          <dl class="rcpt-trip-grid" id="invTripDetails"></dl>
+        </section>
 
         <div class="rcpt-clinical" id="invClinicalSection">
           <div class="rcpt-clinical-title">Maklumat Mobiliti &amp; Kesihatan Pesakit</div>
@@ -1518,10 +1524,10 @@
         </div>
 
         <div class="rcpt-route">
-          <div class="rcpt-stop"><span class="rcpt-dot from"></span><div><span class="rcpt-k">Dari</span><span class="rcpt-v" id="invPickup">-</span></div></div>
-          <div class="rcpt-stop"><span class="rcpt-dot to"></span><div><span class="rcpt-k">Ke</span><span class="rcpt-v" id="invDestination">-</span></div></div>
-          <div class="rcpt-stop" id="invReturnInfoRow" style="display: none;"><span class="rcpt-dot back"></span><div><span class="rcpt-k">Pulang</span><span class="rcpt-v" id="invReturnInfo">-</span></div></div>
-          <div class="rcpt-dist">Jarak: <b id="invDistanceKm">-</b></div>
+          <div class="rcpt-stop"><span class="rcpt-dot from"></span><div><span class="rcpt-k" id="invPickupLabel">Dari</span><span class="rcpt-v" id="invPickup">-</span></div></div>
+          <div class="rcpt-stop" id="invDestinationRow"><span class="rcpt-dot to"></span><div><span class="rcpt-k">Ke</span><span class="rcpt-v" id="invDestination">-</span></div></div>
+          <div class="rcpt-stop" id="invReturnInfoRow" style="display: none;"><span class="rcpt-dot back"></span><div><span class="rcpt-k" id="invReturnLabel">Pulang</span><span class="rcpt-v" id="invReturnInfo">-</span></div></div>
+          <div class="rcpt-dist" id="invDistanceRow">Jarak: <b id="invDistanceKm">-</b></div>
         </div>
 
         <div class="rcpt-lines" id="invTableBody"></div>

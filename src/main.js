@@ -106,7 +106,8 @@ import {
 
 import {
   createPatientBooking,
-  flushOfflinePendingBookings
+  flushOfflinePendingBookings,
+  deriveCustomerStatus
 } from './services/bookingManagementService.js';
 
 /* =========================================================================
@@ -1404,6 +1405,65 @@ function setReceiptStatus(kind, text) {
   el.removeAttribute('style');
 }
 
+function receiptDateTime(value) {
+  if (!value) return '';
+  const d = new Date(value);
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleString('ms-MY', { dateStyle: 'medium', timeStyle: 'short' });
+}
+
+const RECEIPT_STOP_LABELS = { return: 'Pulang', second_dest: 'Destinasi kedua' };
+
+function receiptJourneyLabel(stopType) {
+  if (stopType === 'return') return 'Pergi dan pulang';
+  if (stopType === 'second_dest') return 'Dua destinasi';
+  return 'Sehala';
+}
+
+function setReceiptPatient(name, phone) {
+  const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+  set('invPatientName', name || '-');
+  const phoneText = String(phone || '').trim();
+  const phoneRow = document.getElementById('invPatientPhoneRow');
+  if (phoneRow) phoneRow.hidden = !phoneText;
+  if (phoneText) set('invPatientPhone', phoneText);
+  // The name takes the full width when there is no phone beside it.
+  document.getElementById('invPatientCell')?.classList.toggle('is-wide', !phoneText);
+}
+
+/** Rows without a value are skipped, so the receipt never shows invented details. */
+function setReceiptTripDetails(rows) {
+  const box = document.getElementById('invTripDetails');
+  if (!box) return;
+  box.innerHTML = rows
+    .filter((r) => r && String(r.v || '').trim())
+    .map((r) => `<div${r.wide ? ' class="is-wide"' : ''}><dt class="rcpt-k">${escapeHtml(r.k)}</dt><dd class="rcpt-v${r.muted ? ' is-muted' : ''}">${escapeHtml(r.v)}</dd></div>`)
+    .join('');
+}
+
+function setReceiptRoute({ pickup, dropoff, stopType, stopName, stopKm, distanceKm, isStandby }) {
+  const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+  set('invPickup', pickup || '-');
+  set('invDestination', dropoff || '-');
+  // A standby has one place: the event venue.
+  const sameVenue = isStandby && (!dropoff || String(dropoff).trim() === String(pickup || '').trim());
+  set('invPickupLabel', isStandby ? 'Lokasi acara' : 'Dari');
+  const destRow = document.getElementById('invDestinationRow');
+  if (destRow) destRow.style.display = sameVenue ? 'none' : '';
+
+  const stopRow = document.getElementById('invReturnInfoRow');
+  const hasStop = Boolean(stopName);
+  if (stopRow) stopRow.style.display = hasStop ? '' : 'none';
+  if (hasStop) {
+    set('invReturnLabel', RECEIPT_STOP_LABELS[stopType] || 'Hentian seterusnya');
+    set('invReturnInfo', stopKm > 0 ? `${stopName} (${stopKm.toFixed(1)} km)` : stopName);
+  }
+
+  // A standby booking is charged by hours, so a distance line would mislead.
+  const distRow = document.getElementById('invDistanceRow');
+  if (distRow) distRow.style.display = isStandby ? 'none' : '';
+  if (!isStandby) set('invDistanceKm', `${(Number(distanceKm) || 0).toFixed(1)} km`);
+}
+
 function populatePrintableInvoice(baseFare, extraKm, extraKmRate, extraDistanceFee, staffFee, grandTotal) {
   const setText = (id, value) => {
     const el = document.getElementById(id);
@@ -1411,17 +1471,34 @@ function populatePrintableInvoice(baseFare, extraKm, extraKmRate, extraDistanceF
   };
   const isPaid = state.paymentStatus === 'paid';
 
-  setText('invPatientName', state.patientInfo.name || '\u2014');
-  applyClinicalBlockToInvoice(state.patientInfo);
-  setText('invPickup', state.pickupName);
-  setText('invDestination', state.destinationName);
-  setText('invDistanceKm', `${state.distanceKm.toFixed(1)} KM`);
-
-  const returnRow = document.getElementById('invReturnInfoRow');
-  if (returnRow) returnRow.style.display = state.hasStop4 ? '' : 'none';
-  if (state.hasStop4) setText('invReturnInfo', `${state.returnName} (${state.leg3Km.toFixed(1)} KM)`);
-
+  const isStandby = state.bookingType === 'event_standby';
   const pkg = state.selectedPackage || SERVICE_PACKAGES[0];
+  const user = getStoredUserProfile();
+
+  setReceiptPatient(state.patientInfo.name, state.patientInfo.phone || user?.user_metadata?.phone);
+  applyClinicalBlockToInvoice(state.patientInfo);
+  setReceiptRoute({
+    pickup: state.pickupName,
+    dropoff: state.destinationName,
+    stopType: state.stop4Type,
+    stopName: !isStandby && state.hasStop4 ? state.returnName : '',
+    stopKm: Number(state.leg3Km) || 0,
+    distanceKm: state.distanceKm,
+    isStandby
+  });
+
+  const scheduled = state.scheduleType === 'scheduled' && receiptDateTime(state.scheduledDateTime);
+  setReceiptTripDetails([
+    { k: 'Jenis tempahan', v: isStandby ? 'Standby acara' : 'Perjalanan pesakit' },
+    { k: 'Pakej', v: isStandby ? '' : pkg.name },
+    { k: 'Acara', v: isStandby ? state.standbyEventName : '' },
+    { k: 'Tempoh standby', v: isStandby ? `${state.standbyDurationHours} jam` : '' },
+    { k: 'Perjalanan', v: isStandby ? '' : receiptJourneyLabel(state.hasStop4 ? state.stop4Type : '') },
+    { k: isStandby ? 'Mula standby' : 'Masa ambil', v: scheduled || 'Segera, selepas diluluskan HQ' },
+    { k: 'Cawangan', v: state.currentHub?.name || '' },
+    { k: 'Ambulans & pemandu', v: 'Ditetapkan selepas kelulusan HQ', muted: true, wide: true }
+  ]);
+
   const items = [];
   if (state.bookingType === 'event_standby') {
     items.push({
@@ -1478,11 +1555,7 @@ function populatePrintableInvoice(baseFare, extraKm, extraKmRate, extraDistanceF
   if (isPaid) setReceiptStatus('paid', '\u2713 Telah dibayar');
   else setReceiptStatus('due', 'Menunggu bayaran');
 
-  const invDateEl = document.getElementById('invDate');
-  if (invDateEl && !invDateEl.dataset.customDate) {
-    const now = new Date();
-    invDateEl.textContent = `${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')}/${now.getFullYear()} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-  }
+  setText('invDate', receiptDateTime(new Date()));
 }
 
 /* =========================================================================
@@ -2436,6 +2509,10 @@ function getCurrentBookingPayload(paymentMethod = 'cash', paymentStatus = 'unpai
     pickupSource: state.pickupSource || 'custom',
     pickupInstructions: state.pickupInstructions || '',
     pickupLocationConfirmed: Boolean(state.pickupLocationConfirmed),
+    stop4Type: !isEventStandby && state.hasStop4 ? state.stop4Type : null,
+    stop4Name: !isEventStandby && state.hasStop4 ? state.returnName : null,
+    stop4Address: !isEventStandby && state.hasStop4 ? (state.returnAddress || state.returnName) : null,
+    stop4Coords: !isEventStandby && state.hasStop4 ? (state.returnCoords || null) : null,
     distanceKm: isEventStandby ? 0 : Number(state.distanceKm || state.totalDistanceKm || 25.0),
     packageId: pkg.id,
     packageCode: pkg.code || pkg.id,
@@ -5386,30 +5463,7 @@ async function renderUserProfileRecords() {
             <span class="trip-fare-val">RM ${fare}</span>
           </div>
           <button type="button" class="btn-trip-receipt"
-            data-inv="${escapeHtml(inv)}"
-            data-fare="${fare}"
-            data-pickup="${escapeHtml(pickup)}"
-            data-dropoff="${escapeHtml(dropoff)}"
-            data-date="${dateStr}"
-            data-pkg="${escapeHtml(pkg)}"
-            data-eqp="${escapeHtml(eqp)}"
-            data-dist="${dist}"
-            data-pay="${payMethod}"
-            data-provider="${escapeHtml(providerCompany)}"
-            data-plate="${escapeHtml(plateNum)}"
-            data-driver="${escapeHtml(driverName)}"
-            data-patient="${escapeHtml(rec.patient_name || '')}"
-            data-mobility="${escapeHtml(cond.mobility || '')}"
-            data-chronic="${escapeHtml(condChronicStr)}"
-            data-specific="${escapeHtml(cond.specificDisease || '')}"
-            data-notes="${escapeHtml(cond.legacyNotes || '')}"
-            data-base="${Number(rec.base_fare) || 0}"
-            data-extra="${Number(rec.extra_km_cost) || 0}"
-            data-assist="${Number(rec.assistance_cost) || 0}"
-            data-equip="${Number(rec.equipment_cost) || 0}"
-            data-misc="${Number(rec.misc_fee) || 0}"
-            data-paid="${strictPaid ? '1' : '0'}"
-            data-paystatus="${escapeHtml(payStatusLower)}">
+            data-inv="${escapeHtml(inv)}">
             <span>🧾</span>
             <span>Papar Resit</span>
           </button>
@@ -5435,63 +5489,9 @@ async function renderUserProfileRecords() {
   container.querySelectorAll('.btn-trip-receipt').forEach(btn => {
     btn.addEventListener('click', () => {
       playClickSound();
-      showOfficialTripReceipt({
-        inv: btn.dataset.inv,
-        fare: btn.dataset.fare,
-        pickup: btn.dataset.pickup,
-        dropoff: btn.dataset.dropoff,
-        date: btn.dataset.date,
-        pkg: btn.dataset.pkg,
-        eqp: btn.dataset.eqp,
-        dist: btn.dataset.dist,
-        pay: btn.dataset.pay,
-        provider: btn.dataset.provider || 'Poliklinik Al-Farhain (Armada Dalaman)',
-        plate: btn.dataset.plate || '',
-        driver: btn.dataset.driver || '',
-        patientName: btn.dataset.patient || user.user_metadata?.name || '',
-        mobility: btn.dataset.mobility || '',
-        chronicDiseases: btn.dataset.chronic ? btn.dataset.chronic.split(',').map(s => s.trim()).filter(Boolean) : [],
-        specificDisease: btn.dataset.specific || '',
-        legacyNotes: btn.dataset.notes || '',
-        base: btn.dataset.base,
-        extra: btn.dataset.extra,
-        assist: btn.dataset.assist,
-        equip: btn.dataset.equip,
-        misc: btn.dataset.misc,
-        paid: btn.dataset.paid,
-        payStatus: btn.dataset.paystatus
-      });
+      showOfficialTripReceipt(recordsByInvoice.get(btn.dataset.inv), user.user_metadata?.name || '');
     });
   });
-}
-
-function buildReceiptData(rec) {
-  const payStatus = String(rec.payment_status || 'unpaid').toLowerCase();
-  const method = String(rec.payment_method || rec.paymentMethod || '').toLowerCase();
-  const cond = extractPatientConditionFromRecord(rec);
-  return {
-    inv: rec.invoice_number || rec.invoiceNumber || '',
-    fare: Number(rec.total_fare || rec.totalFare || rec.fare || 0).toFixed(2),
-    pickup: rec.origin_name || rec.originName || rec.pickup_name || rec.pickup_address || rec.pickup || 'Lokasi Pesakit',
-    dropoff: rec.destination_name || rec.destinationName || rec.dest_name || rec.dropoff_address || rec.dropoff || 'Pusat Perubatan',
-    date: rec.created_at ? new Date(rec.created_at).toLocaleString('ms-MY', { dateStyle: 'medium', timeStyle: 'short' }) : 'Hari ini',
-    pkg: rec.assistance_package || rec.assistancePackage || rec.trip_type || 'Pakej Standard',
-    eqp: rec.equipment_items || rec.equipmentItems || 'Tiada Alatan Tambahan',
-    dist: Number(rec.distance_km || rec.distanceKm || rec.distance || 0).toFixed(1),
-    pay: (method.includes('chip') || method.includes('fpx')) ? 'CHIP GATEWAY' : 'TUNAI',
-    patientName: rec.patient_name || '',
-    mobility: cond.mobility,
-    chronicDiseases: cond.chronicDiseases,
-    specificDisease: cond.specificDisease,
-    legacyNotes: cond.legacyNotes,
-    base: rec.base_fare,
-    extra: rec.extra_km_cost,
-    assist: rec.assistance_cost,
-    equip: rec.equipment_cost,
-    misc: rec.misc_fee,
-    paid: payStatus === 'paid' ? '1' : '0',
-    payStatus
-  };
 }
 
 async function openReceiptForInvoice(invoice) {
@@ -5503,7 +5503,7 @@ async function openReceiptForInvoice(invoice) {
     console.warn('Could not load booking for receipt:', err);
   }
   if (rec) {
-    showOfficialTripReceipt(buildReceiptData(rec));
+    showOfficialTripReceipt(rec);
   } else {
     alert('Resit boleh dilihat di Profil > Rekod Perkhidmatan Ambulans.');
   }
@@ -5541,8 +5541,9 @@ async function payApprovedBooking(rec, btn) {
   }
 }
 
-function showOfficialTripReceipt(data) {
+function showOfficialTripReceipt(rec, fallbackName = '') {
   const invModal = document.getElementById('invoiceModal');
+  if (!rec) return;
   const setText = (id, value) => {
     const el = document.getElementById(id);
     if (el) el.textContent = value;
@@ -5551,48 +5552,85 @@ function showOfficialTripReceipt(data) {
     const x = parseFloat(v);
     return Number.isFinite(x) ? x : 0;
   };
-  const total = num(data.fare);
-  const isPaid = data.paid === '1';
-  const isChip = String(data.pay || '').includes('CHIP');
 
-  setText('invNumber', data.inv);
-  setText('invDate', data.date);
-  setText('invPatientName', data.patientName || '-');
-  applyClinicalBlockToInvoice({
-    mobility: data.mobility || '',
-    chronicDiseases: data.chronicDiseases || [],
-    specificDisease: data.specificDisease || '',
-    legacyNotes: data.legacyNotes || ''
+  const inv = rec.invoice_number || rec.invoiceNumber || '';
+  const total = num(rec.total_fare ?? rec.totalFare ?? rec.fare);
+  const payStatus = String(rec.payment_status || 'unpaid').toLowerCase();
+  const isPaid = payStatus === 'paid';
+  const method = String(rec.payment_method || rec.paymentMethod || '').toLowerCase();
+  const isChip = method.includes('chip') || method.includes('fpx') || Boolean(rec.chip_purchase_id);
+  const isStandby = Boolean(rec.is_event_standby ?? rec.isEventStandby);
+  const standbyHours = num(rec.standby_hours ?? rec.standbyHours);
+  const pkgSnap = rec.package_snapshot && typeof rec.package_snapshot === 'object' ? rec.package_snapshot : {};
+  // A standby is priced by hours; the stored package is only the form's default.
+  const pkgName = isStandby ? '' : (rec.package_name || pkgSnap.name || rec.trip_type || rec.tripType || '');
+  const stopType = rec.stop4_type || rec.route_snapshot?.stop4Type || '';
+  const stopName = rec.stop4_name || rec.route_snapshot?.stop4Name || '';
+  const status = deriveCustomerStatus(rec);
+  const plate = rec.plate_number || rec.plateNumber || '';
+  const driver = rec.driver_name || rec.driverName || '';
+  const provider = rec.partner_company_name || rec.assigned_provider_name || '';
+  const scheduled = (rec.is_scheduled || rec.isScheduled) && receiptDateTime(rec.scheduled_time || rec.scheduledTime);
+
+  setText('invNumber', inv || '-');
+  setText('invDate', receiptDateTime(rec.created_at) || '-');
+  setReceiptPatient(rec.patient_name || rec.patientName || fallbackName, rec.patient_phone || rec.patientPhone);
+  applyClinicalBlockToInvoice(extractPatientConditionFromRecord(rec));
+  setReceiptRoute({
+    pickup: rec.origin_name || rec.originName || rec.pickup_name || rec.pickup_address || '',
+    dropoff: rec.destination_name || rec.destinationName || rec.dropoff_address || '',
+    stopType,
+    stopName: isStandby ? '' : stopName,
+    stopKm: 0,
+    distanceKm: num(rec.distance_km ?? rec.distanceKm),
+    isStandby
   });
-  setText('invPickup', data.pickup);
-  setText('invDestination', data.dropoff);
-  setText('invDistanceKm', `${data.dist} KM`);
 
-  const returnRow = document.getElementById('invReturnInfoRow');
-  if (returnRow) returnRow.style.display = 'none';
+  setReceiptTripDetails([
+    { k: 'Jenis tempahan', v: isStandby ? 'Standby acara' : 'Perjalanan pesakit' },
+    { k: 'Pakej', v: pkgName },
+    { k: 'Acara', v: isStandby ? (rec.standby_event_name || rec.standbyEventName || '') : '' },
+    { k: 'Tempoh standby', v: isStandby && standbyHours > 0 ? `${standbyHours} jam` : '' },
+    { k: 'Perjalanan', v: isStandby ? '' : receiptJourneyLabel(stopName ? stopType : '') },
+    { k: isStandby ? 'Mula standby' : 'Masa ambil', v: scheduled || 'Segera' },
+    { k: 'Status tempahan', v: status?.label || '' },
+    { k: 'Selesai pada', v: receiptDateTime(rec.completed_at) },
+    { k: 'Cawangan', v: rec.hub_name || '' },
+    { k: 'Penyedia', v: provider },
+    plate || driver
+      ? { k: 'Ambulans', v: plate }
+      : { k: 'Ambulans & pemandu', v: 'Ditetapkan selepas kelulusan HQ', muted: true, wide: true },
+    { k: 'Pemandu', v: driver }
+  ]);
 
   // The badge follows the real payment status, not just the chosen method.
   if (isPaid) setReceiptStatus('paid', '\u2713 Telah dibayar');
-  else if (String(data.payStatus || '').toLowerCase() === 'pending') setReceiptStatus('pending', 'Menunggu pengesahan bayaran');
+  else if (payStatus === 'pending') setReceiptStatus('pending', 'Menunggu pengesahan bayaran');
   else setReceiptStatus('due', 'Belum dibayar');
 
   // Show the itemised lines only when they add up to the stored total;
   // otherwise one honest line is better than a wrong breakdown.
   const parts = [
-    { label: 'Kadar asas', detail: data.pkg, amount: num(data.base) },
-    { label: 'Caj jarak tambahan', amount: num(data.extra) },
-    { label: 'Pakej bantuan', amount: num(data.assist) },
-    { label: 'Peralatan tambahan', detail: data.eqp, amount: num(data.equip) },
-    { label: 'Caj pentadbiran', amount: num(data.misc) }
+    isStandby
+      ? { label: `Pakej standby acara${standbyHours > 0 ? ` (${standbyHours} jam)` : ''}`, amount: num(rec.base_fare) }
+      : { label: pkgName ? `Kadar asas \u00B7 ${pkgName}` : 'Kadar asas', amount: num(rec.base_fare) },
+    { label: 'Caj jarak tambahan', amount: num(rec.extra_km_cost) },
+    { label: 'Caj staf pengiring', amount: num(rec.assistance_cost) },
+    { label: 'Peralatan tambahan', amount: num(rec.equipment_cost) },
+    { label: 'Caj pentadbiran', amount: num(rec.misc_fee) }
   ].filter((p) => p.amount > 0);
   const partsSum = parts.reduce((s, p) => s + p.amount, 0);
   const items = parts.length && Math.abs(partsSum - total) < 0.01
     ? parts
-    : [{ label: data.pkg || 'Perkhidmatan ambulans', amount: total }];
+    : [{ label: isStandby ? 'Standby acara' : (pkgName || 'Perkhidmatan ambulans'), amount: total }];
+  const included = isStandby
+    ? []
+    : [...(Array.isArray(pkgSnap.includedStaff) ? pkgSnap.includedStaff : []),
+       ...(Array.isArray(pkgSnap.includedEquipment) ? pkgSnap.includedEquipment : [])];
   const payNote = isPaid ? `Dibayar melalui ${isChip ? 'CHIP (FPX / DuitNow / Kad)' : 'tunai'}` : '';
 
   const tbody = document.getElementById('invTableBody');
-  if (tbody) tbody.innerHTML = receiptLinesHtml(items, [], payNote);
+  if (tbody) tbody.innerHTML = receiptLinesHtml(items, included, payNote);
   setText('invGrandTotal', receiptMoney(total));
   setText('invTotalLabel', isPaid ? 'Jumlah dibayar' : 'Perlu dibayar');
 
@@ -5600,24 +5638,7 @@ function showOfficialTripReceipt(data) {
   const paymentBox = document.getElementById('invoicePaymentActionBox');
   if (paymentBox) paymentBox.style.display = 'none';
 
-  if (invModal) {
-    invModal.classList.add('show');
-  } else {
-    alert(
-      '\uD83E\uDDFE RESIT RASMI AL-FARHAIN AMC\n' +
-      '----------------------------------------\n' +
-      'No. Invois : ' + data.inv + '\n' +
-      'Tarikh     : ' + data.date + '\n' +
-      'Status     : ' + (isPaid ? 'TELAH DIBAYAR' : 'BELUM DIBAYAR') + '\n' +
-      'Pesakit    : ' + (data.patientName || '-') + '\n' +
-      'Dari       : ' + data.pickup + '\n' +
-      'Ke         : ' + data.dropoff + '\n' +
-      'Jarak      : ' + data.dist + ' km\n' +
-      'Jumlah     : RM ' + data.fare + '\n' +
-      '----------------------------------------\n' +
-      'Terima kasih kerana memilih Al-Farhain AMC.'
-    );
-  }
+  if (invModal) invModal.classList.add('show');
 }
 
 function initLegalAndAccessibilityControls() {

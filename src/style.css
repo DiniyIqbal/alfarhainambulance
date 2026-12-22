@@ -6669,11 +6669,19 @@ html, body {
 .rcpt-status.is-pending, .rcpt-status.is-due { background: #FEF3C7; color: #92400E; }
 
 .rcpt-meta { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; margin-bottom: 12px; }
-.rcpt-meta > div:last-child { grid-column: 1 / -1; }
+.rcpt-meta > .is-wide { grid-column: 1 / -1; }
+.rcpt-meta [hidden], .rcpt-trip[hidden] { display: none; }
+.rcpt-trip { border: 1px solid #E2E8F0; border-radius: 10px; padding: 10px 12px; margin-bottom: 12px; }
+.rcpt-section-title { margin: 0 0 8px; font-family: inherit; font-size: 0.7rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-sub, #334155); }
+.rcpt-trip-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; margin: 0; }
+.rcpt-trip-grid > div { min-width: 0; }
+.rcpt-trip-grid > .is-wide { grid-column: 1 / -1; }
+.rcpt-trip-grid dd { margin: 0; }
+.rcpt-v.is-muted { font-weight: 600; color: var(--text-muted, #475569); }
 .rcpt-clinical { background: #F8FAFC; border: 1px solid #E2E8F0; border-left: 3px solid var(--amc-red, #C61E2F); border-radius: 10px; padding: 10px 12px; margin-bottom: 12px; }
 .rcpt-clinical-title { font-size: 0.7rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; color: var(--amc-red, #C61E2F); margin-bottom: 7px; }
 .rcpt-clinical-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; }
-.rcpt-k { display: block; font-size: 0.68rem; font-weight: 700; letter-spacing: 0.4px; text-transform: uppercase; color: var(--text-muted, #475569); }
+.rcpt-k { display: block; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.4px; text-transform: uppercase; color: var(--text-muted, #475569); }
 .rcpt-v { display: block; font-weight: 700; overflow-wrap: anywhere; }
 .rcpt-mono { font-family: var(--font-mono); font-size: 0.86rem; white-space: nowrap; }
 
@@ -6702,7 +6710,7 @@ html, body {
 
 @media (max-width: 360px) {
   .rcpt { padding: 12px; }
-  .rcpt-meta, .rcpt-clinical-grid { grid-template-columns: 1fr; }
+  .rcpt-meta, .rcpt-clinical-grid, .rcpt-trip-grid { grid-template-columns: 1fr; }
 }
 @media print {
   .rcpt { box-shadow: none !important; }
@@ -6779,6 +6787,7 @@ button.auth-red-link {
 [data-theme="dark"] .full-screen-tracking-modal,
 [data-theme="dark"] .invoice-payment-action-box,
 [data-theme="dark"] .rcpt-clinical,
+[data-theme="dark"] .rcpt-trip,
 [data-theme="dark"] .rcpt-route,
 [data-theme="dark"] .rcpt-total,
 [data-theme="dark"] .schedule-toggle-btn {
