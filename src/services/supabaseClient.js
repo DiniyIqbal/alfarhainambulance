@@ -1217,7 +1217,34 @@ export function createLiveSyncHeartbeat({ onRefresh, intervalMs = 15000, minGapM
 
 const REGISTERED_USERS_KEY = 'amc_registered_users';
 
-function saveLocalRegisteredAccount(email, password, userObj) {
+// Older builds saved passwords in plain text on the device. Remove any that remain.
+function scrubStoredPasswords() {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    for (let i = localStorage.length - 1; i >= 0; i -= 1) {
+      const key = localStorage.key(i);
+      if (key && key.startsWith('amc_pass_')) localStorage.removeItem(key);
+    }
+    const raw = localStorage.getItem(REGISTERED_USERS_KEY);
+    if (!raw) return;
+    const map = JSON.parse(raw);
+    let changed = false;
+    Object.values(map || {}).forEach((entry) => {
+      if (entry && typeof entry === 'object' && 'password' in entry) {
+        delete entry.password;
+        changed = true;
+      }
+    });
+    if (changed) localStorage.setItem(REGISTERED_USERS_KEY, JSON.stringify(map));
+  } catch (_) {
+    try { localStorage.removeItem(REGISTERED_USERS_KEY); } catch (__) { /* storage blocked */ }
+  }
+}
+
+scrubStoredPasswords();
+
+// Keeps the signup profile (role, branch, plate) on this device. Never stores the password.
+function saveLocalRegisteredAccount(email, userObj) {
   if (typeof localStorage === 'undefined' || !email) return;
   try {
     const cleanEmail = email.trim().toLowerCase();
@@ -1225,7 +1252,6 @@ function saveLocalRegisteredAccount(email, password, userObj) {
     const map = raw ? JSON.parse(raw) : {};
     map[cleanEmail] = {
       email: cleanEmail,
-      password,
       user: userObj,
       updated_at: new Date().toISOString()
     };
@@ -1235,17 +1261,14 @@ function saveLocalRegisteredAccount(email, password, userObj) {
   }
 }
 
-function findLocalRegisteredAccount(email, password = null) {
+function findLocalRegisteredAccount(email) {
   if (typeof localStorage === 'undefined' || !email) return null;
   try {
     const cleanEmail = email.trim().toLowerCase();
     const raw = localStorage.getItem(REGISTERED_USERS_KEY);
     if (!raw) return null;
-    const map = JSON.parse(raw);
-    const entry = map[cleanEmail];
-    if (!entry) return null;
-    if (password !== null && entry.password !== password) return null;
-    return entry.user;
+    const entry = JSON.parse(raw)[cleanEmail];
+    return entry ? entry.user : null;
   } catch (_) {
     return null;
   }
@@ -1281,8 +1304,7 @@ export async function signUpUser(email, password, metadata = {}) {
     }
   };
 
-  // Persist locally so immediate login always works (even if Supabase requires email confirmation or is offline)
-  saveLocalRegisteredAccount(cleanEmail, password, localUser);
+  saveLocalRegisteredAccount(cleanEmail, localUser);
   saveStoredUserProfile(localUser);
 
   const supabase = getSupabaseClient();
@@ -1315,7 +1337,7 @@ export async function signUpUser(email, password, metadata = {}) {
         }
       : localUser;
 
-    saveLocalRegisteredAccount(cleanEmail, password, finalUser);
+    saveLocalRegisteredAccount(cleanEmail, finalUser);
     saveStoredUserProfile(finalUser);
     return { success: true, user: finalUser, data };
   } catch (err) {
@@ -1451,14 +1473,14 @@ export async function signInUser(email, password) {
 
   const supabase = getSupabaseClient();
   if (!supabase) {
-    // Check locally registered accounts first (validates email + password)
-    const regUser = findLocalRegisteredAccount(cleanEmail, password);
+    if (!DEMO_MODE) {
+      return { success: false, error: 'Perkhidmatan log masuk tidak tersedia. Sila cuba sebentar lagi.' };
+    }
+    // Demo builds without Supabase do not check passwords.
+    const regUser = findLocalRegisteredAccount(cleanEmail);
     if (regUser) {
       saveStoredUserProfile(regUser);
       return { success: true, user: regUser, isLocal: true };
-    }
-    if (!DEMO_MODE) {
-      return { success: false, error: 'Perkhidmatan log masuk tidak tersedia. Sila cuba sebentar lagi.' };
     }
     const mockUser = {
       id: 'local_user',
@@ -1479,12 +1501,6 @@ export async function signInUser(email, password) {
     });
 
     if (error) {
-      // Fallback to locally registered account on this device (e.g., before email confirmation link is clicked)
-      const regUser = findLocalRegisteredAccount(cleanEmail, password);
-      if (regUser) {
-        saveStoredUserProfile(regUser);
-        return { success: true, user: regUser, isLocal: true };
-      }
       return { success: false, error: error.message };
     }
 
@@ -1494,12 +1510,70 @@ export async function signInUser(email, password) {
     }
     return { success: true, user, session: data.session };
   } catch (err) {
-    const regUser = findLocalRegisteredAccount(cleanEmail, password);
-    if (regUser) {
-      saveStoredUserProfile(regUser);
-      return { success: true, user: regUser, isLocal: true };
-    }
     return { success: false, error: err.message };
+  }
+}
+
+const PASSWORD_CHANGE_ERRORS = {
+  UNAVAILABLE: 'Perkhidmatan akaun tidak tersedia. Sila cuba sebentar lagi.',
+  NO_SESSION: 'Sesi anda telah tamat. Sila log masuk semula, kemudian tukar kata laluan.',
+  NO_PASSWORD_ACCOUNT: 'Akaun ini log masuk dengan Google. Tukar kata laluan melalui akaun Google anda.',
+  WRONG_CURRENT: 'Kata laluan semasa tidak betul.',
+  SAME_PASSWORD: 'Kata laluan baharu mesti berbeza daripada kata laluan semasa.',
+  WEAK_PASSWORD: 'Kata laluan baharu terlalu lemah. Gunakan gabungan huruf, nombor dan simbol.',
+  REAUTH_NEEDED: 'Atas sebab keselamatan, sila log keluar dan log masuk semula sebelum menukar kata laluan.',
+  RATE_LIMITED: 'Terlalu banyak cubaan. Sila tunggu beberapa minit dan cuba lagi.',
+  FAILED: 'Kata laluan tidak dapat dikemas kini. Semak sambungan internet anda dan cuba lagi.'
+};
+
+function passwordChangeFailure(code) {
+  return { success: false, code, error: PASSWORD_CHANGE_ERRORS[code] };
+}
+
+// Confirms the current password with Supabase before setting the new one.
+export async function changeUserPassword(currentPassword, newPassword) {
+  const supabase = getSupabaseClient();
+  if (!supabase?.auth) return passwordChangeFailure('UNAVAILABLE');
+
+  try {
+    const { data: userData, error: userError } = await supabase.auth.getUser();
+    const user = userData?.user;
+    if (userError || !user?.email) return passwordChangeFailure('NO_SESSION');
+
+    const providers = user.app_metadata?.providers || [user.app_metadata?.provider].filter(Boolean);
+    if (!providers.includes('email')) return passwordChangeFailure('NO_PASSWORD_ACCOUNT');
+
+    const { error: verifyError } = await supabase.auth.signInWithPassword({
+      email: user.email,
+      password: currentPassword
+    });
+    if (verifyError) {
+      if (verifyError.code === 'over_request_rate_limit' || verifyError.status === 429) {
+        return passwordChangeFailure('RATE_LIMITED');
+      }
+      if (verifyError.code === 'invalid_credentials' || /invalid login credentials/i.test(verifyError.message || '')) {
+        return passwordChangeFailure('WRONG_CURRENT');
+      }
+      console.warn('Password check failed:', verifyError.message);
+      return passwordChangeFailure('FAILED');
+    }
+
+    const { error: updateError } = await supabase.auth.updateUser({ password: newPassword });
+    if (updateError) {
+      const byCode = {
+        same_password: 'SAME_PASSWORD',
+        weak_password: 'WEAK_PASSWORD',
+        reauthentication_needed: 'REAUTH_NEEDED',
+        over_request_rate_limit: 'RATE_LIMITED'
+      };
+      console.warn('Password update failed:', updateError.message);
+      return passwordChangeFailure(byCode[updateError.code] || 'FAILED');
+    }
+
+    return { success: true };
+  } catch (err) {
+    console.warn('Password change error:', err?.message || err);
+    return passwordChangeFailure('FAILED');
   }
 }
 

@@ -38,6 +38,7 @@ import {
   signUpUser,
   signInUser,
   signOutUser,
+  changeUserPassword,
   getCurrentAuthUser,
   getStoredUserProfile,
   saveStoredUserProfile,
@@ -5162,10 +5163,16 @@ function initUserProfileSection() {
       e.preventDefault();
       playClickSound();
 
+      const currentPass = document.getElementById('inputCurrentPass')?.value || '';
       const newPass = document.getElementById('inputNewPass')?.value || '';
       const confirmPass = document.getElementById('inputConfirmPass')?.value || '';
 
       if (!changePasswordStatus) return;
+
+      if (!currentPass) {
+        showProfileStatus(changePasswordStatus, 'Sila masukkan kata laluan semasa anda.', 'error');
+        return;
+      }
 
       if (newPass.length < 8) {
         showProfileStatus(changePasswordStatus, 'Kata laluan baharu mestilah sekurang-kurangnya 8 aksara.', 'error');
@@ -5177,6 +5184,11 @@ function initUserProfileSection() {
         return;
       }
 
+      if (newPass === currentPass) {
+        showProfileStatus(changePasswordStatus, 'Kata laluan baharu mesti berbeza daripada kata laluan semasa.', 'error');
+        return;
+      }
+
       const btnSubmit = document.getElementById('btnSubmitChangePass');
       if (btnSubmit) {
         btnSubmit.disabled = true;
@@ -5184,25 +5196,17 @@ function initUserProfileSection() {
       }
 
       try {
-        const supabase = getSupabaseClient();
-        if (supabase?.auth) {
-          try {
-            await supabase.auth.updateUser({ password: newPass });
-          } catch (err) {
-            console.warn('Supabase auth update notice:', err);
-          }
+        const result = await changeUserPassword(currentPass, newPass);
+        if (!result.success) {
+          showProfileStatus(changePasswordStatus, result.error, 'error');
+          return;
         }
 
-        const user = getStoredUserProfile() || { email: 'pesakit.demo@gmail.com' };
-        localStorage.setItem('amc_pass_' + user.email, newPass);
-
-        showProfileStatus(changePasswordStatus, 'Kata laluan anda telah berjaya dikemas kini!', 'success');
+        showProfileStatus(changePasswordStatus, 'Kata laluan anda telah dikemas kini.', 'success');
         formChangePassword.reset();
         setTimeout(() => {
           if (changePasswordStatus) changePasswordStatus.style.display = 'none';
         }, 4000);
-      } catch (err) {
-        showProfileStatus(changePasswordStatus, 'Ralat mengemas kini kata laluan. Sila cuba lagi.', 'error');
       } finally {
         if (btnSubmit) {
           btnSubmit.disabled = false;
