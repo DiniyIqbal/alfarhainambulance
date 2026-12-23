@@ -544,7 +544,12 @@ export async function fetchBookingsFromSupabase(limit = 20) {
 // Fetch patient's actual ambulance bookings (synced with Supabase + Local Cache)
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export async function fetchPatientBookingsFromSupabase(user) {
+/**
+ * With { throwOnError: true } a failed lookup of the signed-in patient's own
+ * bookings throws, so the caller can tell "could not load" from "no bookings".
+ * Failed guest-token lookups are still skipped: a stale token is not an outage.
+ */
+export async function fetchPatientBookingsFromSupabase(user, { throwOnError = false } = {}) {
   const supabase = getSupabaseClient();
 
   if (supabase) {
@@ -552,6 +557,7 @@ export async function fetchPatientBookingsFromSupabase(user) {
 
     // 1. Signed-in patient: only rows they own (RLS enforces this too).
     if (user && UUID_PATTERN.test(user.id || '')) {
+      let failure = null;
       try {
         const { data, error } = await supabase
           .from('ambulance_bookings')
@@ -559,9 +565,14 @@ export async function fetchPatientBookingsFromSupabase(user) {
           .eq('patient_user_id', user.id)
           .order('created_at', { ascending: false })
           .limit(50);
-        if (!error && Array.isArray(data)) results.push(...data);
+        if (error) failure = error;
+        else if (Array.isArray(data)) results.push(...data);
       } catch (e) {
-        console.warn('Fetch own bookings notice:', e.message);
+        failure = e;
+      }
+      if (failure) {
+        console.warn('Fetch own bookings notice:', failure.message);
+        if (throwOnError) throw failure;
       }
     }
 

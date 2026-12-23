@@ -5838,6 +5838,54 @@ html, body {
   border-color: #94A3B8;
 }
 
+.profile-records-state {
+  margin: 6px 0 0;
+  padding: 18px 14px;
+  border-radius: 14px;
+  border: 1.5px solid transparent;
+  box-shadow: var(--nm-inset-sm, inset 0 0 0 1px #E2E8F0);
+  font-size: 0.82rem;
+  line-height: 1.45;
+  color: var(--text-sub);
+  text-align: center;
+}
+
+.profile-records-state.is-error {
+  border-color: var(--nm-red, #A01626);
+}
+
+.profile-records-state.is-error p {
+  margin: 0 0 12px;
+  color: var(--nm-red, #A01626);
+  font-weight: 600;
+}
+
+.btn-records-retry {
+  min-height: 44px;
+  padding: 0 20px;
+  border-radius: 10px;
+  border: 1.5px solid var(--nm-red, #A01626);
+  background: transparent;
+  color: var(--nm-red, #A01626);
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.btn-records-retry:hover {
+  background: rgba(160, 22, 38, 0.08);
+}
+
+.btn-records-retry:active {
+  transform: scale(0.98);
+}
+
+.btn-records-retry:focus-visible {
+  outline: 2px solid var(--nm-red, #A01626);
+  outline-offset: 2px;
+}
+
 /* Change password form */
 .profile-form-body {
   margin-top: 14px;

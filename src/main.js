@@ -5328,15 +5328,38 @@ async function renderUserProfileRecords() {
     }
   };
 
-  // 1. Live Fetch from Supabase + Local Storage Sync
+  // A background refresh keeps the cards already on screen instead of flashing a loader.
+  const hasCards = Boolean(container.querySelector('.purchased-trip-card'));
+  if (!hasCards) {
+    container.setAttribute('aria-busy', 'true');
+    container.innerHTML = '<p class="profile-records-state" role="status">Memuatkan rekod tempahan anda...</p>';
+    if (countBadge) countBadge.textContent = '...';
+  }
+
   let records = [];
   try {
-    records = await fetchPatientBookingsFromSupabase(user);
+    records = await fetchPatientBookingsFromSupabase(user, { throwOnError: true });
   } catch (err) {
     console.warn('Notice fetching patient bookings:', err);
+    if (seq !== profileRecordsReqSeq) return;
+    container.removeAttribute('aria-busy');
+    // Keep the last good list on a failed background refresh; only an empty screen shows the error.
+    if (hasCards) return;
+    if (countBadge) countBadge.textContent = '-';
+    container.innerHTML = `
+      <div class="profile-records-state is-error" role="alert">
+        <p>Rekod tempahan tidak dapat dimuatkan. Semak sambungan internet anda dan cuba lagi.</p>
+        <button type="button" class="btn-records-retry" id="btnRetryProfileRecords">Cuba semula</button>
+      </div>`;
+    document.getElementById('btnRetryProfileRecords')?.addEventListener('click', () => {
+      playClickSound();
+      renderUserProfileRecords();
+    });
+    return;
   }
 
   if (seq !== profileRecordsReqSeq) return;
+  container.removeAttribute('aria-busy');
 
   // 2. Clean slate: do not auto-seed demo trips when the patient has 0 bookings
   if (!Array.isArray(records)) records = [];
