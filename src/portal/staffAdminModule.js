@@ -4,14 +4,17 @@
 // Tetapan > Pengguna & Peranan. Lists, adds and updates the staff_roles
 // accounts that can sign in to the HQ portal. Every call goes through
 // /api/admin/staff, which accepts only an active hq_admin and enforces the
-// rules (one role per login, at least one active admin, no self demotion)
-// and writes the audit log. This file only presents the results.
+// rules (one role per login, at least one active primary admin, no self
+// demotion, secondary admins cannot touch hq_admin rows) and writes the audit
+// log. This file only presents the results.
 // =========================================================================
 
 import { getAuthHeaders } from '../services/supabaseClient.js';
 
+// hq_admin_secondary is a UI key only: the API stores role hq_admin + adminLevel secondary.
 const ROLES = [
-  { id: 'hq_admin', label: 'Pentadbir HQ', hint: 'Akses penuh semua cawangan, termasuk mengurus PIC.' },
+  { id: 'hq_admin', label: 'Pentadbir HQ (Utama)', hint: 'Akses penuh semua cawangan. Boleh menambah dan mengurus semua PIC, termasuk Pentadbir HQ lain.', admin: true },
+  { id: 'hq_admin_secondary', label: 'Pentadbir HQ (Kedua)', hint: 'Akses penuh semua cawangan dan boleh mengurus PIC, tetapi tidak boleh menambah atau mengubah Pentadbir HQ.', admin: true },
   { id: 'branch_manager', label: 'Pengurus Cawangan', hint: 'Terhad kepada satu cawangan.' },
   { id: 'dispatcher', label: 'Pegawai Dispatch', hint: 'Operasi tempahan dan agihan ambulans.' },
   { id: 'hq_finance', label: 'Pegawai Kewangan HQ', hint: 'Invois, bayaran tunai dan diskaun.' }
@@ -26,12 +29,17 @@ const BRANCHES = [
 ];
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
+const roleKeyOf = (s) => (s.role === 'hq_admin' && s.adminLevel === 'secondary' ? 'hq_admin_secondary' : s.role);
+const splitRoleKey = (key) => (key === 'hq_admin_secondary'
+  ? { role: 'hq_admin', adminLevel: 'secondary' }
+  : { role: key, adminLevel: key === 'hq_admin' ? 'primary' : null });
 const roleLabel = (id) => ROLES.find((r) => r.id === id)?.label || id || '-';
 const branchLabel = (id) => BRANCHES.find((b) => b.id === id)?.label || id || '-';
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 let ctx = null; // { getUser, showToast }
 let staff = [];
+let canManageAdmins = false; // from the server: true only for a primary admin
 let editingId = null;
 let loading = false;
 let bound = false;
@@ -52,6 +60,8 @@ async function callStaffApi(operation, payload = {}) {
 function isAdmin() {
   return ctx?.getUser()?.roleKey === 'hq_admin';
 }
+
+const assignableRoles = () => (canManageAdmins ? ROLES : ROLES.filter((r) => !r.admin));
 
 function fillSelect(select, items, value) {
   select.innerHTML = items.map((i) => `<option value="${esc(i.id)}">${esc(i.label)}</option>`).join('');
@@ -80,11 +90,15 @@ function renderList() {
   }
   const me = (ctx.getUser()?.email || '').toLowerCase();
   const sorted = staff.slice().sort((a, b) =>
-    (b.isActive - a.isActive) || ROLES.findIndex((r) => r.id === a.role) - ROLES.findIndex((r) => r.id === b.role)
+    (b.isActive - a.isActive) || ROLES.findIndex((r) => r.id === roleKeyOf(a)) - ROLES.findIndex((r) => r.id === roleKeyOf(b))
     || String(a.fullName).localeCompare(String(b.fullName)));
 
   list.innerHTML = sorted.map((s) => {
     const self = s.email?.toLowerCase() === me;
+    const editable = canManageAdmins || s.role !== 'hq_admin' || self;
+    const action = editable
+      ? `<button type="button" class="btn-draft-action pic-manage-btn" data-pic-edit="${esc(s.id)}" aria-expanded="${editingId === s.id}">${editingId === s.id ? 'Tutup' : 'Urus'}</button>`
+      : '<span class="pic-locked">Diurus oleh Pentadbir Utama</span>';
     let state = '<span class="pic-state is-on">Aktif</span>';
     if (!s.isActive) state = '<span class="pic-state is-off">Tidak aktif</span>';
     else if (!s.linked) state = '<span class="pic-state is-warn" title="Rekod ini belum dipautkan kepada akaun log masuk">Belum boleh log masuk</span>';
@@ -95,12 +109,12 @@ function renderList() {
           <span class="pic-email">${esc(s.email)}</span>
         </div>
         <div class="pic-meta">
-          <span class="pic-role">${esc(roleLabel(s.role))}</span>
+          <span class="pic-role">${esc(roleLabel(roleKeyOf(s)))}</span>
           <span class="pic-branch">${esc(branchLabel(s.branchId))}</span>
         </div>
         ${state}
-        <button type="button" class="btn-draft-action pic-manage-btn" data-pic-edit="${esc(s.id)}" aria-expanded="${editingId === s.id}">${editingId === s.id ? 'Tutup' : 'Urus'}</button>
-        ${editingId === s.id ? editorHtml(s, self) : ''}
+        ${action}
+        ${editable && editingId === s.id ? editorHtml(s, self) : ''}
       </div>`;
   }).join('');
 
@@ -138,7 +152,7 @@ function editorHtml(s, self) {
           </label>
         </div>
       </div>
-      ${self ? '<p class="pic-hint">Anda tidak boleh menukar peranan atau menyahaktifkan akaun sendiri. Minta Pentadbir HQ lain.</p>' : ''}
+      ${self ? '<p class="pic-hint">Anda tidak boleh menukar peranan atau menyahaktifkan akaun sendiri. Minta Pentadbir HQ (Utama) yang lain.</p>' : ''}
       <p class="pic-form-error" id="picEditError" role="alert" hidden></p>
       <div class="pic-form-actions">
         <button type="button" class="btn-cancel-flat" id="btnPicEditCancel">Batal</button>
@@ -153,7 +167,9 @@ function bindEditor() {
   if (!s || !form) return;
   const roleSel = document.getElementById('picEditRole');
   const branchSel = document.getElementById('picEditBranch');
-  fillSelect(roleSel, ROLES, s.role);
+  // The own-role select is disabled, so it may show a role the viewer cannot assign.
+  const self = s.email?.toLowerCase() === (ctx.getUser()?.email || '').toLowerCase();
+  fillSelect(roleSel, self ? ROLES : assignableRoles(), roleKeyOf(s));
   fillSelect(branchSel, BRANCHES, s.branchId);
   syncBranchForRole(roleSel, branchSel);
   roleSel.addEventListener('change', () => syncBranchForRole(roleSel, branchSel));
@@ -178,7 +194,7 @@ function bindEditor() {
       const res = await callStaffApi('UPDATE', {
         id: s.id,
         fullName,
-        role: roleSel.value,
+        ...splitRoleKey(roleSel.value),
         branchId: branchSel.value,
         isActive
       });
@@ -206,9 +222,11 @@ async function loadStaff() {
   try {
     const res = await callStaffApi('LIST');
     staff = Array.isArray(res.staff) ? res.staff : [];
+    canManageAdmins = res.viewer?.canManageAdmins === true;
     setStatus(staff.length ? '' : '<p class="pic-muted">Belum ada PIC. Tekan <b>+ Tambah PIC</b> untuk mencipta akaun pertama.</p>');
   } catch (err) {
     staff = [];
+    canManageAdmins = false;
     setStatus(`<p class="pic-error">Senarai PIC tidak dapat dimuatkan: ${esc(err.message)}</p>
       <button type="button" class="btn-draft-action" id="btnPicRetry">Cuba semula</button>`);
     document.getElementById('btnPicRetry')?.addEventListener('click', loadStaff);
@@ -228,7 +246,7 @@ function openAddForm(open) {
     form.reset();
     const roleSel = document.getElementById('picAddRole');
     const branchSel = document.getElementById('picAddBranch');
-    fillSelect(roleSel, ROLES, 'dispatcher');
+    fillSelect(roleSel, assignableRoles(), 'dispatcher');
     fillSelect(branchSel, BRANCHES, 'all');
     syncBranchForRole(roleSel, branchSel);
     updateRoleHint();
@@ -274,7 +292,7 @@ function bindAddForm() {
       const res = await callStaffApi('CREATE', {
         fullName,
         email,
-        role: roleSel.value,
+        ...splitRoleKey(roleSel.value),
         branchId: branchSel.value,
         ...(password ? { password } : {})
       });

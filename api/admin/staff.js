@@ -6,12 +6,15 @@
 //   CREATE  - create (or link) a login and grant a staff role
 //   UPDATE  - change role / branch / name / active flag
 // Caller must be an active hq_admin (verified JWT + staff_roles.user_id).
+// A secondary admin (admin_level = 'secondary') may manage every role except
+// hq_admin: hq_admin accounts are created and changed by primary admins only.
 // =========================================================================
 
 import crypto from 'crypto';
 import { applyCors, requireAuth, getSupabaseAdmin, isDevServer } from '../_lib/security.js';
 
 const ASSIGNABLE_ROLES = ['hq_admin', 'branch_manager', 'dispatcher', 'hq_finance'];
+const ADMIN_LEVELS = ['primary', 'secondary'];
 const BRANCHES = ['all', 'kok_lanas', 'raub', 'jeli', 'gua_musang'];
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
@@ -43,6 +46,9 @@ async function audit(supabase, actor, action, targetEmail, branchId, details) {
   }
 }
 
+// Rows written before supabase_staff_admin_levels.sql have no level; they were full admins.
+const levelOf = (row) => (row?.role === 'hq_admin' ? (row.admin_level || 'primary') : null);
+
 function validateRoleAndBranch(role, branchId) {
   if (!ASSIGNABLE_ROLES.includes(role)) return 'Peranan tidak sah.';
   if (!BRANCHES.includes(branchId)) return 'Cawangan tidak sah.';
@@ -50,12 +56,13 @@ function validateRoleAndBranch(role, branchId) {
   return null;
 }
 
-/** Number of active hq_admin accounts that can actually sign in. */
-async function countActiveAdmins(supabase, exceptId = null) {
+/** Number of active primary admins that can actually sign in. */
+async function countActivePrimaryAdmins(supabase, exceptId = null) {
   let q = supabase
     .from('staff_roles')
     .select('id', { count: 'exact', head: true })
     .eq('role', 'hq_admin')
+    .or('admin_level.is.null,admin_level.eq.primary')
     .eq('is_active', true)
     .not('user_id', 'is', null);
   if (exceptId) q = q.neq('id', exceptId);
@@ -79,6 +86,22 @@ export default async function handler(req, res) {
       : 'Pelayan belum dikonfigurasi.');
   }
 
+  // Fails closed: if the level cannot be read, nobody is treated as primary.
+  let actorIsPrimary = Boolean(ctx.isDevFallback);
+  if (!actorIsPrimary) {
+    const { data: me, error: meErr } = await supabase
+      .from('staff_roles')
+      .select('role, admin_level')
+      .eq('user_id', actor.id)
+      .eq('is_active', true)
+      .maybeSingle();
+    if (meErr) {
+      console.error('[admin/staff] admin level lookup failed:', meErr.message);
+      return fail(res, 503, 'SCHEMA_NOT_READY', 'Tahap pentadbir tidak dapat disemak. Jalankan supabase_staff_admin_levels.sql dahulu.');
+    }
+    actorIsPrimary = levelOf(me) === 'primary';
+  }
+
   try {
     const { operation, payload = {} } = req.body || {};
 
@@ -86,7 +109,7 @@ export default async function handler(req, res) {
     if (operation === 'LIST') {
       const { data, error } = await supabase
         .from('staff_roles')
-        .select('id, user_id, email, full_name, role, branch_id, is_active, created_at')
+        .select('id, user_id, email, full_name, role, admin_level, branch_id, is_active, created_at')
         .order('created_at', { ascending: true });
       if (error) throw error;
       const staff = (data || []).map((s) => ({
@@ -94,12 +117,13 @@ export default async function handler(req, res) {
         email: s.email,
         fullName: s.full_name,
         role: s.role,
+        adminLevel: levelOf(s),
         branchId: s.branch_id,
         isActive: s.is_active,
         linked: Boolean(s.user_id), // false = no login yet, cannot sign in
         createdAt: s.created_at
       }));
-      return res.status(200).json({ success: true, staff });
+      return res.status(200).json({ success: true, staff, viewer: { canManageAdmins: actorIsPrimary } });
     }
 
     // -------------------------------------------------------------- CREATE
@@ -108,16 +132,25 @@ export default async function handler(req, res) {
       const fullName = String(payload.fullName || '').trim();
       const role = payload.role;
       const branchId = payload.branchId || (role === 'branch_manager' ? '' : 'all');
+      const adminLevel = role === 'hq_admin' ? (payload.adminLevel || 'secondary') : null;
 
       if (!EMAIL_RE.test(email)) return fail(res, 400, 'VALIDATION_FAILED', 'Emel tidak sah.');
       if (fullName.length < 2) return fail(res, 400, 'VALIDATION_FAILED', 'Nama penuh diperlukan.');
       const bad = validateRoleAndBranch(role, branchId);
       if (bad) return fail(res, 400, 'VALIDATION_FAILED', bad);
+      if (adminLevel && !ADMIN_LEVELS.includes(adminLevel)) return fail(res, 400, 'VALIDATION_FAILED', 'Tahap pentadbir tidak sah.');
+      if (role === 'hq_admin' && !actorIsPrimary) {
+        return fail(res, 403, 'PRIMARY_ADMIN_ONLY', 'Hanya Pentadbir Utama boleh menambah Pentadbir HQ.');
+      }
 
       const { data: existingRow } = await supabase
-        .from('staff_roles').select('id, user_id').eq('email', email).maybeSingle();
+        .from('staff_roles').select('id, user_id, role').eq('email', email).maybeSingle();
       if (existingRow?.user_id) {
         return fail(res, 409, 'STAFF_EXISTS', 'Akaun staf untuk emel ini sudah wujud. Gunakan kemas kini.');
+      }
+      // The upsert below would overwrite an unlinked admin row.
+      if (existingRow?.role === 'hq_admin' && !actorIsPrimary) {
+        return fail(res, 403, 'PRIMARY_ADMIN_ONLY', 'Emel ini milik Pentadbir HQ. Hanya Pentadbir Utama boleh mengubahnya.');
       }
 
       // Password: supplied by the admin, or generated and shown once.
@@ -161,6 +194,7 @@ export default async function handler(req, res) {
         email,
         full_name: fullName,
         role,
+        admin_level: adminLevel,
         branch_id: branchId,
         is_active: true,
         user_id: userId,
@@ -173,7 +207,7 @@ export default async function handler(req, res) {
         .single();
       if (saveErr) throw saveErr;
 
-      await audit(supabase, actor, 'STAF_DICIPTA', email, branchId, { role, branch_id: branchId, linked_existing: linkedExisting });
+      await audit(supabase, actor, 'STAF_DICIPTA', email, branchId, { role, admin_level: adminLevel, branch_id: branchId, linked_existing: linkedExisting });
 
       return res.status(201).json({
         success: true,
@@ -191,7 +225,7 @@ export default async function handler(req, res) {
     if (operation === 'UPDATE') {
       const { data: target } = await supabase
         .from('staff_roles')
-        .select('id, user_id, email, full_name, role, branch_id, is_active')
+        .select('id, user_id, email, full_name, role, admin_level, branch_id, is_active')
         .eq('id', payload.id || '')
         .maybeSingle();
       if (!target) return fail(res, 404, 'NOT_FOUND', 'Rekod staf tidak ditemui.');
@@ -200,33 +234,41 @@ export default async function handler(req, res) {
       const branchId = payload.branchId ?? target.branch_id;
       const isActive = payload.isActive ?? target.is_active;
       const fullName = payload.fullName != null ? String(payload.fullName).trim() : target.full_name;
+      const targetLevel = levelOf(target);
+      const adminLevel = role === 'hq_admin' ? (payload.adminLevel ?? targetLevel ?? 'secondary') : null;
 
       const bad = validateRoleAndBranch(role, branchId);
       if (bad) return fail(res, 400, 'VALIDATION_FAILED', bad);
+      if (adminLevel && !ADMIN_LEVELS.includes(adminLevel)) return fail(res, 400, 'VALIDATION_FAILED', 'Tahap pentadbir tidak sah.');
       if (fullName.length < 2) return fail(res, 400, 'VALIDATION_FAILED', 'Nama penuh diperlukan.');
       if (typeof isActive !== 'boolean') return fail(res, 400, 'VALIDATION_FAILED', 'Status aktif tidak sah.');
 
       const isSelf = target.user_id && target.user_id === actor.id;
-      const losesAdmin = target.role === 'hq_admin' && target.is_active && (role !== 'hq_admin' || !isActive);
+      const changesAccess = role !== target.role || adminLevel !== targetLevel || !isActive;
 
-      if (isSelf && (role !== target.role || !isActive)) {
+      // On an admin row a secondary admin may only rename themselves.
+      if (!actorIsPrimary && (role === 'hq_admin' || target.role === 'hq_admin') && !(isSelf && !changesAccess)) {
+        return fail(res, 403, 'PRIMARY_ADMIN_ONLY', 'Hanya Pentadbir Utama boleh menambah atau mengubah Pentadbir HQ.');
+      }
+      if (isSelf && changesAccess) {
         return fail(res, 403, 'SELF_CHANGE_BLOCKED', 'Anda tidak boleh menukar peranan atau menyahaktifkan akaun sendiri.');
       }
-      if (losesAdmin && (await countActiveAdmins(supabase, target.id)) < 1) {
-        return fail(res, 409, 'LAST_ADMIN', 'Mesti sekurang-kurangnya seorang Pentadbir HQ aktif.');
+      const losesPrimary = targetLevel === 'primary' && target.is_active && (adminLevel !== 'primary' || !isActive);
+      if (losesPrimary && (await countActivePrimaryAdmins(supabase, target.id)) < 1) {
+        return fail(res, 409, 'LAST_ADMIN', 'Mesti sekurang-kurangnya seorang Pentadbir Utama aktif.');
       }
 
       const { data: saved, error: saveErr } = await supabase
         .from('staff_roles')
-        .update({ role, branch_id: branchId, is_active: isActive, full_name: fullName, updated_at: new Date().toISOString() })
+        .update({ role, admin_level: adminLevel, branch_id: branchId, is_active: isActive, full_name: fullName, updated_at: new Date().toISOString() })
         .eq('id', target.id)
         .select('id, email, full_name, role, branch_id, is_active')
         .single();
       if (saveErr) throw saveErr;
 
       await audit(supabase, actor, 'STAF_DIKEMASKINI', target.email, branchId, {
-        from: { role: target.role, branch_id: target.branch_id, is_active: target.is_active },
-        to: { role, branch_id: branchId, is_active: isActive }
+        from: { role: target.role, admin_level: targetLevel, branch_id: target.branch_id, is_active: target.is_active },
+        to: { role, admin_level: adminLevel, branch_id: branchId, is_active: isActive }
       });
 
       // Deactivation takes effect on the next API call; also end live sessions.

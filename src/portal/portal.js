@@ -278,7 +278,8 @@ function initSettingsView() {
     if (activeTab === 'pengguna') {
       setTextById('cfgRoleName', portalState.currentUser?.name || '-');
       setTextById('cfgRoleTitle', portalState.currentUser?.role || '-');
-      setTextById('cfgRoleBranch', portalState.currentUser?.branch || '-');
+      const branch = portalState.currentUser?.branch;
+      setTextById('cfgRoleBranch', !branch || branch === 'all' ? 'Semua cawangan' : (BRANCH_LABELS[branch] || branch));
       showStaffAdminPanel();
     } else if (activeTab === 'log') {
       const logBox = document.getElementById('settingsActivityLogList');

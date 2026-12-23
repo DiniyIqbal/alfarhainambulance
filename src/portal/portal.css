@@ -6155,6 +6155,7 @@ button.auth-forgot-link {
 .pic-state.is-off { background: var(--badge-slate-bg); color: var(--badge-slate-txt); }
 .pic-state.is-warn { background: var(--badge-amber-bg); color: var(--badge-amber-txt); }
 .pic-manage-btn { min-height: 36px; justify-content: center; }
+.pic-locked { font-size: 0.74rem; color: var(--text-label); max-width: 16ch; line-height: 1.3; text-align: right; }
 
 @media (max-width: 640px) {
   .pic-form-grid { grid-template-columns: minmax(0, 1fr); }
@@ -6163,6 +6164,7 @@ button.auth-forgot-link {
   .pic-meta { grid-column: 1; }
   .pic-state { grid-column: 2; justify-self: end; }
   .pic-manage-btn { grid-column: 1 / -1; width: 100%; min-height: 44px; }
+  .pic-locked { grid-column: 1 / -1; max-width: none; text-align: left; }
   .pic-head .btn-save-teal { width: 100%; min-height: 44px; margin-bottom: 12px; }
 }
 
