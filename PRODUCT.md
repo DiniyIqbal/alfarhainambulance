@@ -33,7 +33,7 @@ An in-house operations portal tied to Al-Farhain's own fleet, branches, partner 
 
 ## Capabilities and Constraints
 
-- Screens today (8 sidebar items, 13 screens): Papan Pemuka; Tempahan (Senarai, Dispatch & Kiraan); Armada & Peta (Peta langsung, Cawangan); Krew & Rakan (Pemandu, Rakan ambulans); Portal Rakan (B2B); Kewangan (Hasil & invois, Bayaran tunai & diskaun); Katalog (Pakej & servis, Alatan & armada); Tetapan. The old Rekod Perjalanan screen was retired on 2026-12-02: finished and cancelled trips are the Selesai and Dibatalkan tabs of Tempahan.
+- Screens today (9 sidebar items, 14 screens): Papan Pemuka; Tempahan (Senarai, Dispatch & Kiraan); Armada & Peta (Peta langsung, Cawangan); Krew & Rakan (Pemandu, Rakan ambulans); Pengguna (registered accounts, hq_admin only, added 2026-12-27); Portal Rakan (B2B); Kewangan (Hasil & invois, Bayaran tunai & diskaun); Katalog (Pakej & servis, Alatan & armada); Tetapan. The old Rekod Perjalanan screen was retired on 2026-12-02: finished and cancelled trips are the Selesai and Dibatalkan tabs of Tempahan.
 - Roles and branch scoping are enforced in the database (RLS); the UI should only hide what a role cannot use.
 - Interface language is Bahasa Melayu; some English terms are mixed in today. Standardising terminology is part of the redesign.
 - Agreed navigation (2026-12-02): 8 items driven by src/portal/portalNav.js, with Portal Rakan (B2B) kept as its own item. Dashboard, Hasil & invois and Cawangan figures are computed from the real booking list; sample numbers must not return.

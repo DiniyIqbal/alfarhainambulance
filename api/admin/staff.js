@@ -5,25 +5,19 @@
 //   LIST    - list staff accounts
 //   CREATE  - create (or link) a login and grant a staff role
 //   UPDATE  - change role / branch / name / active flag
+//   USER_*  - registered (non-staff) accounts, see api/_lib/userAdmin.js
 // Caller must be an active hq_admin (verified JWT + staff_roles.user_id).
 // A secondary admin (admin_level = 'secondary') may manage every role except
 // hq_admin: hq_admin accounts are created and changed by primary admins only.
 // =========================================================================
 
-import crypto from 'crypto';
 import { applyCors, requireAuth, getSupabaseAdmin, isDevServer } from '../_lib/security.js';
+import { USER_ADMIN_OPERATIONS, generatePassword, handleUserAdmin } from '../_lib/userAdmin.js';
 
 const ASSIGNABLE_ROLES = ['hq_admin', 'branch_manager', 'dispatcher', 'hq_finance'];
 const ADMIN_LEVELS = ['primary', 'secondary'];
 const BRANCHES = ['all', 'kok_lanas', 'raub', 'jeli', 'gua_musang'];
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-
-function generatePassword() {
-  const charset = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789';
-  let out = '';
-  for (let i = 0; i < 14; i++) out += charset[crypto.randomInt(charset.length)];
-  return out;
-}
 
 function fail(res, status, code, error) {
   return res.status(status).json({ success: false, code, error });
@@ -84,6 +78,15 @@ export default async function handler(req, res) {
     return fail(res, 503, 'SERVER_NOT_CONFIGURED', isDevServer()
       ? 'Pengurusan staf memerlukan SUPABASE_SERVICE_ROLE_KEY.'
       : 'Pelayan belum dikonfigurasi.');
+  }
+
+  if (USER_ADMIN_OPERATIONS.includes(req.body?.operation)) {
+    try {
+      return await handleUserAdmin({ operation: req.body.operation, payload: req.body.payload || {}, actor, supabase, res });
+    } catch (err) {
+      console.error('[admin/users] error:', err);
+      return fail(res, 500, 'SERVER_ERROR', 'Ralat pelayan semasa menguruskan akaun pengguna. Cuba lagi.');
+    }
   }
 
   // Fails closed: if the level cannot be read, nobody is treated as primary.
