@@ -52,6 +52,7 @@ import { initBookingManagementModule, renderBookingDashboard, getBookingsSnapsho
 import { deriveCustomerStatus } from '../services/bookingManagementService.js';
 import { loadDriverAdminData, reviewDriver, createDriverInvitation, actOnDriverInvitation } from './driverAdminService.js';
 import { initStaffAdminModule, showStaffAdminPanel } from './staffAdminModule.js';
+import { initUserAdminModule, showUserAdminView, clearUserAdminView } from './userAdminModule.js';
 import {
   PORTAL_NAV,
   findHubForView,
@@ -147,6 +148,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   safeInit(() => initSettingsView(), 'SettingsView');
   safeInit(() => initBookingManagementModule(portalState, showToast, playSuccessChime), 'BookingManagementModule');
   safeInit(() => initCashPaymentModule(portalState, showToast), 'CashPaymentModule');
+  safeInit(() => initUserAdminModule({ getUser: () => portalState.currentUser, showToast }), 'UserAdminModule');
   safeInit(() => initDispatchView(), 'DispatchView');
   safeInit(() => initBranchView(), 'BranchView');
   if (portalState.activeTab === 'petaFleetView') {
@@ -353,6 +355,7 @@ function initAuthentication() {
     if (appShell) appShell.classList.remove('gate-locked');
     invalidateAllMaps();
     reloadAdminBookings(portalState.currentUser);
+    if (portalState.activeTab === 'penggunaView') showUserAdminView();
   };
 
   const lockPortal = () => {
@@ -530,6 +533,7 @@ function initAuthentication() {
       if (confirmSignOut) {
         await signOutUser();
         clearPartnerSession();
+        clearUserAdminView();
         document.body.classList.remove('partner-mode', 'hq-live');
         lockPortal();
         showToast('Sesi ditamatkan.');
@@ -578,6 +582,8 @@ function initSidebarNavigation() {
       safeInit(() => renderPerkhidmatanServisView(), 'RefreshPerkhidmatanServis');
     } else if (targetId === 'bayaranTunaiView') {
       safeInit(() => renderCashPaymentView(), 'RefreshBayaranTunai');
+    } else if (targetId === 'penggunaView') {
+      safeInit(() => showUserAdminView(), 'RefreshPengguna');
     }
 
     // Peta & Fleet needs its map created or resized once visible

@@ -1501,7 +1501,11 @@ export async function signInUser(email, password) {
     });
 
     if (error) {
-      return { success: false, error: error.message };
+      const byCode = {
+        user_banned: 'Akaun ini digantung. Hubungi HQ Al-Farhain di 013-914 7606 untuk bantuan.',
+        email_not_confirmed: 'Emel anda belum disahkan. Buka pautan dalam emel pengesahan, atau hubungi HQ di 013-914 7606.'
+      };
+      return { success: false, error: byCode[error.code] || error.message };
     }
 
     const user = data?.user ? await attachAccess(data.user) : null;
