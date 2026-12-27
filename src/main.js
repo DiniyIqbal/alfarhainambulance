@@ -5373,6 +5373,8 @@ function renderUserProfileDetails(overrideUser = null) {
 
 let profileRecordsRefreshTimer = null;
 let profileRecordsReqSeq = 0;
+// Trips the patient has opened, by invoice, so a background refresh does not close them.
+const openTripInvoices = new Set();
 
 function scheduleProfileRecordsRefresh() {
   if (profileRecordsRefreshTimer) clearTimeout(profileRecordsRefreshTimer);
@@ -5476,7 +5478,8 @@ async function renderUserProfileRecords() {
   }
 
   // 4. Render Actual Patient Ambulance Trips
-  container.innerHTML = records.map(rec => {
+  const focusedInv = document.activeElement?.closest?.('.trip-summary')?.dataset.inv;
+  container.innerHTML = records.map((rec, index) => {
     const inv = rec.invoice_number || rec.invoiceNumber || 'INV-AMC-1042';
     const pickup = rec.origin_name || rec.originName || rec.pickup_name || rec.pickup_address || rec.pickup || 'Lokasi Pesakit';
     const dropoff = rec.destination_name || rec.destinationName || rec.dest_name || rec.dropoff_address || rec.dropoff || 'Pusat Perubatan';
@@ -5488,15 +5491,21 @@ async function renderUserProfileRecords() {
       ? new Date(rec.created_at).toLocaleString('ms-MY', { dateStyle: 'medium', timeStyle: 'short' })
       : 'Hari ini';
 
-    const isPaid = (rec.payment_status || '').toUpperCase() === 'PAID' || rec.status === 'Selesai' || rec.status === 'Completed';
-    const statusLabel = isPaid ? '✓ Selesai & Dibayar' : (rec.status ? ('🚨 ' + rec.status) : 'Dalam Proses');
-    const statusClass = isPaid ? 'success' : 'active';
+    const tripStatus = deriveCustomerStatus(rec);
+    const isClosed = tripStatus.code === 'ditolak' || tripStatus.code === 'dibatalkan';
+    const tripStatusClass = isClosed ? 'closed' : (tripStatus.code === 'selesai' ? 'success' : 'active');
     const payMethod = (rec.payment_method === 'chip' || rec.paymentMethod === 'chip') ? 'CHIP GATEWAY' : 'TUNAI';
     const payStatusLower = String(rec.payment_status || 'unpaid').toLowerCase();
     const strictPaid = payStatusLower === 'paid';
     const bookingStatusLower = String(rec.booking_status || '').toLowerCase();
-    const canPayOnline = bookingStatusLower === 'approved' && !strictPaid;
-    const awaitingApproval = bookingStatusLower === 'pending_approval' && !strictPaid;
+    const canPayOnline = bookingStatusLower === 'approved' && !strictPaid && !isClosed;
+    const awaitingApproval = bookingStatusLower === 'pending_approval' && !strictPaid && !isClosed;
+    // A completed trip can still be unpaid, so this follows payment_status only.
+    const payLabel = strictPaid ? 'Sudah dibayar' : (isClosed ? 'Tiada bayaran' : 'Belum dibayar');
+    const payClass = strictPaid ? 'success' : (isClosed ? 'closed' : 'due');
+    const fareLabel = strictPaid ? `Jumlah Dibayar (${payMethod})` : (isClosed ? 'Harga Tempahan' : 'Jumlah Perlu Dibayar');
+    const isOpen = openTripInvoices.has(inv);
+    const detailsId = `tripDetails${index}`;
 
     const isPartnerProvider = rec.provider_type === 'partner_company' || (rec.partner_company_name && !rec.partner_company_name.includes('Al-Farhain')) || inv.startsWith('AMC-RKN-');
     const providerCompany = rec.partner_company_name || (isPartnerProvider ? 'MediCare Ambulance Services Sdn. Bhd.' : 'Poliklinik Al-Farhain (Armada Dalaman)');
@@ -5505,7 +5514,7 @@ async function renderUserProfileRecords() {
     const unitAssigned = Boolean(plateNum || driverName);
 
     const providerBannerHtml = !unitAssigned
-      ? `<div style="background:#F1F5F9;border:1px solid #CBD5E1;border-radius:8px;padding:6px 10px;margin:6px 0 8px;font-size:0.71rem;color:#334155;font-weight:700;">
+      ? isClosed ? '' : `<div style="background:#F1F5F9;border:1px solid #CBD5E1;border-radius:8px;padding:6px 10px;margin:6px 0 8px;font-size:0.71rem;color:#334155;font-weight:700;">
            🕒 Ambulans &amp; pemandu akan ditetapkan selepas kelulusan HQ
          </div>`
       : isPartnerProvider
@@ -5533,25 +5542,30 @@ async function renderUserProfileRecords() {
 
     return `
       <div class="purchased-trip-card">
+        <button type="button" class="trip-summary" data-inv="${escapeHtml(inv)}" aria-expanded="${isOpen}" aria-controls="${detailsId}">
+          <span class="trip-summary-route">
+            <span class="trip-point-row">
+              <span class="trip-point-dot pickup"></span>
+              <span class="trip-point-text">Dari: ${escapeHtml(pickup)}</span>
+            </span>
+            <span class="trip-point-row">
+              <span class="trip-point-dot dropoff"></span>
+              <span class="trip-point-text">Ke: ${escapeHtml(dropoff)}</span>
+            </span>
+          </span>
+          <span class="trip-summary-side">
+            <span class="trip-status-pill ${payClass}">${payLabel}</span>
+            <span class="trip-summary-arrow" aria-hidden="true">▾</span>
+          </span>
+        </button>
+
+        <div class="trip-details" id="${detailsId}"${isOpen ? '' : ' hidden'}>
         <div class="trip-card-header">
           <span class="trip-inv-pill">${escapeHtml(inv)}</span>
-          <span class="trip-status-pill ${statusClass}">
-            <span>${statusLabel}</span>
-          </span>
+          <span class="trip-status-pill ${tripStatusClass}">${escapeHtml(tripStatus.label)}</span>
         </div>
 
         ${providerBannerHtml}
-
-        <div class="trip-route-container">
-          <div class="trip-point-row">
-            <span class="trip-point-dot pickup" title="Lokasi Ambil"></span>
-            <span class="trip-point-text" title="${escapeHtml(pickup)}">Dari: ${escapeHtml(pickup)}</span>
-          </div>
-          <div class="trip-point-row">
-            <span class="trip-point-dot dropoff" title="Destinasi Hantar"></span>
-            <span class="trip-point-text" title="${escapeHtml(dropoff)}">Ke: ${escapeHtml(dropoff)}</span>
-          </div>
-        </div>
 
         <div class="trip-meta-row">
           <span class="trip-meta-chip">🛣️ ${dist} km</span>
@@ -5562,7 +5576,7 @@ async function renderUserProfileRecords() {
 
         <div class="trip-card-footer">
           <div class="trip-fare-box">
-            <span class="trip-fare-label">${strictPaid ? `Jumlah Dibayar (${payMethod})` : 'Jumlah Perlu Dibayar'}</span>
+            <span class="trip-fare-label">${fareLabel}</span>
             <span class="trip-fare-val">RM ${fare}</span>
           </div>
           <button type="button" class="btn-trip-receipt"
@@ -5575,9 +5589,22 @@ async function renderUserProfileRecords() {
           <button type="button" class="btn-trip-pay primary-action-btn" data-inv="${escapeHtml(inv)}"><span>💳 Bayar sekarang (FPX / DuitNow / Kad)</span></button>
           <div class="trip-pay-note">Atau bayar tunai semasa ambulans tiba.</div>
         </div>` : (awaitingApproval ? `<div class="trip-pay-note">Bayaran dibuka selepas tempahan diluluskan HQ.</div>` : '')}
+        </div>
       </div>
     `;
   }).join('');
+
+  container.querySelectorAll('.trip-summary').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      playClickSound();
+      const open = btn.getAttribute('aria-expanded') !== 'true';
+      btn.setAttribute('aria-expanded', String(open));
+      document.getElementById(btn.getAttribute('aria-controls')).hidden = !open;
+      if (open) openTripInvoices.add(btn.dataset.inv);
+      else openTripInvoices.delete(btn.dataset.inv);
+    });
+    if (focusedInv && btn.dataset.inv === focusedInv) btn.focus({ preventScroll: true });
+  });
 
   // Online payment buttons (shown only for approved, unpaid bookings)
   const recordsByInvoice = new Map(records.map((r) => [String(r.invoice_number || r.invoiceNumber || ''), r]));

@@ -5511,6 +5511,10 @@ html, body {
   padding-bottom: 90px;
 }
 
+#profile-view .page-title-row {
+  margin-bottom: 14px;
+}
+
 .profile-hero-card {
   display: flex;
   align-items: center;
@@ -5647,6 +5651,10 @@ html, body {
 }
 
 .profile-section-header.clickable {
+  min-height: 44px;
+  padding: 0;
+  border: none;
+  background: none;
   cursor: pointer;
   user-select: none;
 }
@@ -5665,15 +5673,9 @@ html, body {
 .ps-title {
   font-size: 0.95rem;
   font-weight: 800;
-  color: #0F172A;
+  color: var(--text-main);
   margin: 0;
   line-height: 1.2;
-}
-
-.ps-subtitle {
-  font-size: 0.72rem;
-  color: #64748B;
-  margin: 2px 0 0 0;
 }
 
 .ps-counter-badge {
@@ -5708,7 +5710,6 @@ html, body {
   background: #F8FAFC;
   border: 1px solid #E2E8F0;
   border-radius: 14px;
-  padding: 12px;
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
@@ -5717,10 +5718,67 @@ html, body {
   box-shadow: 0 4px 12px rgba(15, 23, 42, 0.05);
 }
 
-.trip-card-header {
+.trip-summary {
   display: flex;
   align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 12px;
+  border: none;
+  border-radius: inherit;
+  background: none;
+  font: inherit;
+  text-align: left;
+}
+
+.trip-summary:active {
+  box-shadow: var(--nm-inset-sm);
+}
+
+.trip-summary-route {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.trip-summary-side {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.trip-summary-arrow {
+  font-size: 1.1rem;
+  line-height: 1;
+  color: var(--text-muted);
+  transition: transform 0.2s ease;
+}
+
+.trip-summary[aria-expanded="true"] .trip-summary-arrow {
+  transform: rotate(180deg);
+}
+
+/* Opening a trip also shows its full addresses. */
+.trip-summary[aria-expanded="true"] .trip-point-text {
+  display: block;
+}
+
+.trip-details {
+  margin: 0 12px;
+  padding: 12px 0;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.trip-card-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: space-between;
+  gap: 6px;
   margin-bottom: 8px;
 }
 
@@ -5754,28 +5812,29 @@ html, body {
   color: #1D4ED8;
 }
 
-.trip-route-container {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 8px 10px;
-  background: #FFFFFF;
-  border-radius: 10px;
-  border: 1px dashed #CBD5E1;
-  margin-bottom: 8px;
+.trip-status-pill.due {
+  background: #FEF3C7;
+  color: #92400E;
+}
+
+.trip-status-pill.closed {
+  background: #E2E8F0;
+  color: #334155;
 }
 
 .trip-point-row {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 8px;
-  font-size: 0.76rem;
-  color: #1E293B;
+  font-size: 0.8rem;
+  line-height: 1.35;
+  color: var(--text-main);
 }
 
 .trip-point-dot {
   width: 8px;
   height: 8px;
+  margin-top: 0.35em;
   border-radius: 50%;
   flex-shrink: 0;
 }
@@ -5790,9 +5849,13 @@ html, body {
 
 .trip-point-text {
   flex: 1;
-  white-space: nowrap;
+  min-width: 0;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
   overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
   font-weight: 600;
 }
 
@@ -5801,7 +5864,7 @@ html, body {
   flex-wrap: wrap;
   gap: 6px;
   font-size: 0.7rem;
-  color: #64748B;
+  color: var(--text-muted);
   margin-bottom: 8px;
 }
 
@@ -5828,7 +5891,7 @@ html, body {
 
 .trip-fare-label {
   font-size: 0.65rem;
-  color: #64748B;
+  color: var(--text-muted);
   text-transform: uppercase;
   font-weight: 700;
   letter-spacing: 0.03em;
@@ -5837,10 +5900,14 @@ html, body {
 .trip-fare-val {
   font-size: 0.95rem;
   font-weight: 800;
-  color: #C61E2F;
+  color: var(--nm-red);
 }
 
 .btn-trip-receipt {
+  min-height: 44px;
+  flex-shrink: 0;
+  font-family: inherit;
+  white-space: nowrap;
   background: #FFFFFF;
   border: 1px solid #CBD5E1;
   color: #0F172A;
@@ -6789,6 +6856,7 @@ html, body {
 /* Pay-after-approval controls on booking history cards */
 .trip-pay-row { margin-top: 12px; display: flex; flex-direction: column; gap: 8px; }
 .btn-trip-pay { width: 100%; min-height: 44px; font-size: 0.86rem; }
+[data-theme="dark"] .btn-trip-pay { background: #C61E2F; }
 .trip-pay-note { margin-top: 8px; font-size: 0.76rem; color: var(--text-muted); line-height: 1.4; }
 .trip-pay-row .trip-pay-note { margin-top: 0; }
 
