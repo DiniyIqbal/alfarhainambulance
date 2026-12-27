@@ -5634,6 +5634,26 @@ html, body {
   font-weight: 500;
 }
 
+[data-theme="dark"] .profile-hero-card {
+  background: var(--bg-card);
+  border-color: transparent;
+  box-shadow: var(--shadow-card);
+}
+
+[data-theme="dark"] .profile-avatar-display,
+[data-theme="dark"] .profile-avatar-camera-btn {
+  border-color: var(--bg-card);
+}
+
+[data-theme="dark"] .profile-user-name {
+  color: var(--text-main);
+}
+
+[data-theme="dark"] .profile-user-email,
+[data-theme="dark"] .profile-phone-line {
+  color: var(--text-muted);
+}
+
 .profile-section-card {
   background: #FFFFFF;
   border: 1px solid #E2E8F0;
