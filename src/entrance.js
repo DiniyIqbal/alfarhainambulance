@@ -228,5 +228,9 @@ if (!location.pathname.startsWith('/portal')) {
   }
   window.showEmergencyPopup = showPopup;
   window.playEmergencyIntro = () => playIntro(() => showPopup(false));
-  window.playEmergencyIntro();
+  // Someone arriving from a password reset link goes straight to the form.
+  // supabaseClient.js sets the flag; main.js, which imports it, loads first.
+  let choosingPassword = false;
+  try { choosingPassword = Boolean(sessionStorage.getItem('amc_password_recovery')); } catch (_) {}
+  if (!choosingPassword) window.playEmergencyIntro();
 }

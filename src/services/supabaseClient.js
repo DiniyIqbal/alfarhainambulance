@@ -1523,11 +1523,92 @@ const PASSWORD_CHANGE_ERRORS = {
   WEAK_PASSWORD: 'Kata laluan baharu terlalu lemah. Gunakan gabungan huruf, nombor dan simbol.',
   REAUTH_NEEDED: 'Atas sebab keselamatan, sila log keluar dan log masuk semula sebelum menukar kata laluan.',
   RATE_LIMITED: 'Terlalu banyak cubaan. Sila tunggu beberapa minit dan cuba lagi.',
+  LINK_EXPIRED: 'Pautan ini telah tamat tempoh. Tekan Batal, kemudian minta pautan baharu melalui Lupa kata laluan.',
   FAILED: 'Kata laluan tidak dapat dikemas kini. Semak sambungan internet anda dan cuba lagi.'
+};
+const PASSWORD_UPDATE_CODES = {
+  same_password: 'SAME_PASSWORD',
+  weak_password: 'WEAK_PASSWORD',
+  reauthentication_needed: 'REAUTH_NEEDED',
+  over_request_rate_limit: 'RATE_LIMITED'
 };
 
 function passwordChangeFailure(code) {
   return { success: false, code, error: PASSWORD_CHANGE_ERRORS[code] };
+}
+
+const RECOVERY_KEY = 'amc_password_recovery';
+let recoveryLinkExpired = false;
+
+// Runs on import: supabase-js clears the link's hash once the client starts.
+// The flag survives a reload, so refreshing cannot skip choosing a new password.
+(function readRecoveryLink() {
+  if (typeof window === 'undefined' || !window.location?.hash) return;
+  const params = new URLSearchParams(window.location.hash.slice(1));
+  try {
+    if (params.get('type') === 'recovery' && params.has('access_token')) {
+      sessionStorage.setItem(RECOVERY_KEY, '1');
+    } else if (params.get('error_code') === 'otp_expired') {
+      recoveryLinkExpired = true;
+      sessionStorage.removeItem(RECOVERY_KEY);
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    }
+  } catch (err) {
+    console.warn('Recovery link could not be read:', err.message);
+  }
+})();
+
+/** 'active' after opening a valid reset link, 'expired' after a used or old one. */
+export function getPasswordRecoveryState() {
+  if (recoveryLinkExpired) return 'expired';
+  try { return sessionStorage.getItem(RECOVERY_KEY) ? 'active' : null; } catch { return null; }
+}
+
+export function clearPasswordRecovery() {
+  recoveryLinkExpired = false;
+  try { sessionStorage.removeItem(RECOVERY_KEY); } catch { /* storage blocked */ }
+}
+
+/** Emails a reset link. Success does not reveal whether the email is registered. */
+export async function requestPasswordReset(email) {
+  const supabase = getSupabaseClient();
+  if (!supabase?.auth) return passwordChangeFailure('UNAVAILABLE');
+  try {
+    // Same address as the Google sign-in redirect, so it is already allowed in Supabase.
+    const { error } = await supabase.auth.resetPasswordForEmail(String(email || '').trim().toLowerCase(), {
+      redirectTo: window.location.origin + '/index.html'
+    });
+    if (!error) return { success: true };
+    console.warn('Password reset request failed:', error.message);
+    if (error.status === 429) return passwordChangeFailure('RATE_LIMITED');
+  } catch (err) {
+    console.warn('Password reset request error:', err?.message || err);
+  }
+  return { success: false, code: 'EMAIL_FAILED', error: 'Pautan tidak dapat dihantar. Semak sambungan internet anda dan cuba lagi, atau hubungi HQ di 013-914 7606.' };
+}
+
+/** Sets the new password for a session opened from a reset link. */
+export async function completePasswordReset(newPassword) {
+  const supabase = getSupabaseClient();
+  if (!supabase?.auth) return passwordChangeFailure('UNAVAILABLE');
+  if (getPasswordRecoveryState() !== 'active') return passwordChangeFailure('LINK_EXPIRED');
+  try {
+    const { error } = await supabase.auth.updateUser({ password: newPassword });
+    if (error) {
+      console.warn('Password reset failed:', error.message);
+      if (error.name === 'AuthSessionMissingError' || error.code === 'session_not_found' || error.status === 401) {
+        return passwordChangeFailure('LINK_EXPIRED');
+      }
+      return passwordChangeFailure(PASSWORD_UPDATE_CODES[error.code] || 'FAILED');
+    }
+  } catch (err) {
+    console.warn('Password reset error:', err?.message || err);
+    return passwordChangeFailure('FAILED');
+  }
+  clearPasswordRecovery();
+  // Whoever knew the old password should not stay signed in elsewhere.
+  try { await supabase.auth.signOut({ scope: 'others' }); } catch (err) { console.warn('Other sessions not ended:', err?.message || err); }
+  return { success: true };
 }
 
 // Confirms the current password with Supabase before setting the new one.
@@ -1560,14 +1641,8 @@ export async function changeUserPassword(currentPassword, newPassword) {
 
     const { error: updateError } = await supabase.auth.updateUser({ password: newPassword });
     if (updateError) {
-      const byCode = {
-        same_password: 'SAME_PASSWORD',
-        weak_password: 'WEAK_PASSWORD',
-        reauthentication_needed: 'REAUTH_NEEDED',
-        over_request_rate_limit: 'RATE_LIMITED'
-      };
       console.warn('Password update failed:', updateError.message);
-      return passwordChangeFailure(byCode[updateError.code] || 'FAILED');
+      return passwordChangeFailure(PASSWORD_UPDATE_CODES[updateError.code] || 'FAILED');
     }
 
     return { success: true };

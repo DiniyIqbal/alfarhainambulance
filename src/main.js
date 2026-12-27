@@ -39,6 +39,10 @@ import {
   signInUser,
   signOutUser,
   changeUserPassword,
+  requestPasswordReset,
+  completePasswordReset,
+  getPasswordRecoveryState,
+  clearPasswordRecovery,
   getCurrentAuthUser,
   getStoredUserProfile,
   saveStoredUserProfile,
@@ -4274,9 +4278,15 @@ async function initMobileAuth() {
 
   // 1. Check existing session on mobile load
   const currentUser = await getCurrentAuthUser();
-  updateMobileAuthUI(currentUser);
+  const recovery = getPasswordRecoveryState();
+  // A reset link signs the user in, but the app stays locked until they choose a password.
+  const choosingPassword = recovery === 'active' && Boolean(currentUser);
+  updateMobileAuthUI(choosingPassword ? null : currentUser);
 
-  if (currentUser) {
+  if (choosingPassword) {
+    setMobileGateLocked(true);
+    showAuthScreen('authScreenNewPassword');
+  } else if (currentUser) {
     setMobileGateLocked(false);
     const userRole = resolveUserRole(currentUser.email, currentUser.user_metadata, currentUser.app_access);
     const urlParams = new URLSearchParams(window.location.search);
@@ -4286,6 +4296,11 @@ async function initMobileAuth() {
     }
   } else {
     setMobileGateLocked(true);
+    if (recovery) {
+      clearPasswordRecovery();
+      showAuthScreen('authScreenForgotPassword');
+      showAuthAlert('forgotPasswordAlert', 'Pautan emel itu telah tamat tempoh atau sudah digunakan. Untuk menetapkan semula kata laluan, minta pautan baharu di sini.');
+    }
   }
 
   // 2. 4-Screen State Router
@@ -4388,6 +4403,67 @@ async function initMobileAuth() {
     el.className = `auth-status-alert ${isSuccess ? 'success' : 'error'}`;
     el.style.display = 'block';
   }
+
+  let forgotReturnScreen = 'authScreenUserLogin';
+  document.querySelectorAll('.auth-forgot-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      forgotReturnScreen = btn.closest('.auth-screen-panel')?.id || 'authScreenUserLogin';
+      const typedEmail = btn.closest('form')?.querySelector('input[type="email"]')?.value.trim();
+      const emailInput = document.getElementById('forgotPasswordEmail');
+      if (typedEmail) emailInput.value = typedEmail;
+      document.getElementById('forgotPasswordAlert').style.display = 'none';
+      showAuthScreen('authScreenForgotPassword');
+      emailInput.focus({ preventScroll: true });
+    });
+  });
+  document.getElementById('btnForgotBackToLogin')?.addEventListener('click', () => showAuthScreen(forgotReturnScreen));
+
+  document.getElementById('formForgotPassword')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = document.getElementById('btnForgotPassword');
+    const email = document.getElementById('forgotPasswordEmail').value.trim();
+    btn.disabled = true;
+    btn.textContent = 'Menghantar...';
+    const res = await requestPasswordReset(email);
+    btn.disabled = false;
+    btn.textContent = res.success ? 'Hantar semula pautan' : 'Hantar pautan';
+    showAuthAlert('forgotPasswordAlert', res.success
+      ? `Jika ${email} berdaftar, pautan untuk menetapkan kata laluan baharu akan dihantar. Semak juga folder spam.`
+      : res.error, res.success);
+  });
+
+  document.getElementById('formNewPassword')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = document.getElementById('btnNewPassword');
+    const password = document.getElementById('newPasswordInput').value;
+    if (password.length < 8) {
+      showAuthAlert('newPasswordAlert', 'Kata laluan baharu mestilah sekurang-kurangnya 8 aksara.');
+      return;
+    }
+    if (password !== document.getElementById('newPasswordConfirm').value) {
+      showAuthAlert('newPasswordAlert', 'Kata laluan baharu dan pengesahan tidak sepadan.');
+      return;
+    }
+    btn.disabled = true;
+    btn.textContent = 'Menyimpan...';
+    const res = await completePasswordReset(password);
+    if (!res.success) {
+      showAuthAlert('newPasswordAlert', res.error);
+      btn.disabled = false;
+      btn.textContent = 'Simpan kata laluan';
+      return;
+    }
+    showAuthAlert('newPasswordAlert', 'Kata laluan baharu telah disimpan. Membuka akaun anda...', true);
+    // Reloading runs the normal signed-in startup, including the driver redirect.
+    setTimeout(() => window.location.reload(), 900);
+  });
+
+  document.getElementById('btnNewPasswordCancel')?.addEventListener('click', async () => {
+    clearPasswordRecovery();
+    await signOutUser();
+    document.getElementById('formNewPassword').reset();
+    showAuthScreen('authScreenUserLogin');
+  });
 
   // 3. Form 1: User Login (Screen 2)
   const formUserLogin = document.getElementById('formUserLogin');

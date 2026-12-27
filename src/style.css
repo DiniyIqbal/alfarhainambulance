@@ -4096,6 +4096,28 @@ html, body {
   text-decoration: underline;
 }
 
+.auth-forgot-btn,
+#btnForgotBackToLogin,
+#btnNewPasswordCancel {
+  min-height: 44px;
+  padding: 0 8px;
+}
+
+#authScreenForgotPassword .auth-btn-primary:disabled,
+#authScreenNewPassword .auth-btn-primary:disabled {
+  opacity: 0.65;
+  cursor: progress;
+}
+
+#authScreenForgotPassword :is(.auth-sub-title, .auth-switch-link),
+#authScreenNewPassword :is(.auth-sub-title, .auth-field-hint) {
+  color: #475569;
+}
+
+#authScreenForgotPassword .auth-help-link { display: inline-block; padding: 14px 0; }
+#authScreenNewPassword .auth-password-toggle { min-width: 44px; min-height: 44px; right: 2px; justify-content: center; }
+#authScreenNewPassword .auth-input-wrap input { padding-right: 50px; }
+
 .auth-checkbox-row {
   display: flex;
   align-items: flex-start;
