@@ -232,5 +232,8 @@ if (!location.pathname.startsWith('/portal')) {
   // supabaseClient.js sets the flag; main.js, which imports it, loads first.
   let choosingPassword = false;
   try { choosingPassword = Boolean(sessionStorage.getItem('amc_password_recovery')); } catch (_) {}
-  if (!choosingPassword) window.playEmergencyIntro();
+  // Drivers' entry (/pemandu) goes straight to the login: the intro and the
+  // patient emergency popup only slow a driver down.
+  const driverEntry = /^\/pemandu\/?$/.test(location.pathname);
+  if (!choosingPassword && !driverEntry) window.playEmergencyIntro();
 }

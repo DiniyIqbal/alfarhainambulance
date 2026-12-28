@@ -94,6 +94,19 @@ function apiDevPlugin() {
   };
 }
 
+// Dev server copy of the vercel.json rewrite: /pemandu serves the login page.
+function driverEntryDevPlugin() {
+  return {
+    name: 'driver-entry-dev',
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        if (req.url && /^\/pemandu\/?(\?|$)/.test(req.url)) req.url = '/index.html' + req.url.replace(/^\/pemandu\/?/, '');
+        next();
+      });
+    }
+  };
+}
+
 export default defineConfig(({ command, mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
 
@@ -127,7 +140,7 @@ export default defineConfig(({ command, mode }) => {
 
   return {
     base: '/',
-    plugins: [apiDevPlugin()],
+    plugins: [apiDevPlugin(), driverEntryDevPlugin()],
     server: {
       host: true,
       port: 5173

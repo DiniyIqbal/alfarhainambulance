@@ -205,7 +205,7 @@ async function enforceDriverRole() {
 
   // Production: only server-verified drivers (or HQ staff previewing) may stay.
   if (!DEMO_MODE && !['driver', 'partner_driver', 'hq'].includes(role)) {
-    window.location.replace('/index.html');
+    window.location.replace('/pemandu');
     return false;
   }
 
@@ -542,7 +542,7 @@ function initStepActions() {
       // Remove the live position before the session token goes away.
       await Promise.race([locationTracker.stopSharing(), new Promise((r) => setTimeout(r, 2500))]);
       await signOutUser();
-      window.location.href = '/index.html';
+      window.location.href = '/pemandu';
     });
   }
 
