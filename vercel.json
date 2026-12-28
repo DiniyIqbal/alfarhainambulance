@@ -8,7 +8,7 @@
     },
     {
       "source": "/pemandu",
-      "destination": "/index.html"
+      "destination": "/"
     }
   ],
   "headers": [
