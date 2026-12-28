@@ -5,6 +5,10 @@
     {
       "source": "/portal",
       "destination": "/portal.html"
+    },
+    {
+      "source": "/pemandu",
+      "destination": "/index.html"
     }
   ],
   "headers": [

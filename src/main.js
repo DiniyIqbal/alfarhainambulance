@@ -4276,6 +4276,13 @@ async function initMobileAuth() {
   // Production builds: remove 1-click demo logins entirely
   hideDemoLoginUi();
 
+  // Drivers' entry (/pemandu): open on the driver login instead of the patient one.
+  if (/^\/pemandu\/?$/.test(window.location.pathname)) {
+    document.querySelectorAll('.auth-screen-panel').forEach((p) => {
+      p.classList.toggle('active', p.id === 'authScreenDriverLogin');
+    });
+  }
+
   // 1. Check existing session on mobile load
   const currentUser = await getCurrentAuthUser();
   const recovery = getPasswordRecoveryState();
