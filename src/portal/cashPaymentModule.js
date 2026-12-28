@@ -86,8 +86,11 @@ function pendingDeclarations() {
 const declarationFor = (bookingId) => state.declarations.find((d) => d.booking_id === bookingId) || null;
 
 /** How the driver's figure compares with what the booking says is due. */
+const CHANNEL_LABEL = { bank_transfer: 'Pindahan online', qr: 'QR', ewallet: 'E-wallet' };
+
 function declarationTone(d) {
   if (d.outcome === 'not_paid') return { cls: 'is-void', label: 'Belum dibayar' };
+  if (d.outcome === 'paid_noncash') return { cls: 'is-warn', label: 'Semak penyata' };
   if (d.expected_rm != null && Math.abs(num(d.amount_rm) - num(d.expected_rm)) >= 0.005) return { cls: 'is-warn', label: 'Jumlah berbeza' };
   return { cls: 'is-ok', label: 'Sama dengan tambang' };
 }
@@ -274,15 +277,18 @@ function driverDeclarationsCard() {
     const rows = pendingDeclarations();
     const held = round2(rows.filter((d) => d.outcome === 'received').reduce((s, d) => s + num(d.amount_rm), 0));
     const heldCount = rows.filter((d) => d.outcome === 'received').length;
+    const toCheck = rows.filter((d) => d.outcome === 'paid_noncash').length;
     body = `
       <p class="cp-hint">${heldCount
         ? `Tunai di tangan pemandu, belum diserahkan: <b>${money(held)}</b> daripada ${heldCount} tempahan. Kira tunai yang diserahkan sebelum terbitkan resit.`
-        : 'Tiada tunai di tangan pemandu yang menunggu resit.'}</p>
+        : 'Tiada tunai di tangan pemandu yang menunggu resit.'}${toCheck
+        ? ` ${toCheck} bayaran online, QR atau e-wallet perlu disemak dengan penyata sebelum disahkan.`
+        : ''}</p>
       <div class="records-table-scroll-container">
         <table class="amc-data-table cp-table">
           <thead><tr>
             <th>Dilaporkan</th><th>Invois / Pesakit</th><th>Pemandu</th>
-            <th class="cp-num">Perlu dibayar</th><th class="cp-num">Dikutip pemandu</th><th>Status</th><th></th>
+            <th class="cp-num">Perlu dibayar</th><th class="cp-num">Dilaporkan pemandu</th><th>Status</th><th></th>
           </tr></thead>
           <tbody>${rows.length ? rows.map(declarationRow).join('') : '<tr><td colspan="7" class="cp-empty">Tiada laporan kutipan pemandu yang belum disahkan.</td></tr>'}</tbody>
         </table>
@@ -291,7 +297,7 @@ function driverDeclarationsCard() {
   return `
     <div class="portal-card cp-driver-card">
       <div class="table-card-top-bar">
-        <h3 class="card-heading">Kutipan Pemandu (menunggu resit)</h3>
+        <h3 class="card-heading">Bayaran Dilaporkan Pemandu (menunggu pengesahan)</h3>
       </div>
       ${body}
     </div>`;
@@ -306,9 +312,13 @@ function declarationRow(d) {
       <td><div>${escapeHtml(d.invoice_number)}</div><div class="cp-sub">${escapeHtml(b.patient_name || '-')}</div></td>
       <td><div>${escapeHtml(d.driver_name || '-')}</div><div class="cp-sub">${escapeHtml(d.plate_number || '')}</div></td>
       <td class="cp-num">${d.expected_rm != null ? money(d.expected_rm) : '-'}</td>
-      <td class="cp-num"><strong>${d.outcome === 'received' ? money(d.amount_rm) : '-'}</strong></td>
+      <td class="cp-num"><strong>${d.outcome === 'not_paid' ? '-' : money(d.amount_rm)}</strong><div class="cp-sub">${d.outcome === 'paid_noncash'
+        ? `${escapeHtml(CHANNEL_LABEL[d.pay_channel] || 'Online')} · Ruj. ${escapeHtml(d.reference || '-')}`
+        : (d.outcome === 'received' ? 'Tunai' : '')}</div></td>
       <td><span class="cp-pill ${tone.cls}">${tone.label}</span>${d.reason ? `<div class="cp-sub">Sebab: ${escapeHtml(d.reason)}</div>` : ''}</td>
-      <td>${canRecord() ? `<button type="button" class="cp-btn-ghost" data-record-booking="${escapeHtml(d.booking_id)}">Terbit resit</button>` : ''}</td>
+      <td>${!canRecord() ? '' : (d.outcome === 'paid_noncash'
+        ? `<button type="button" class="cp-btn-ghost" data-confirm-noncash="${escapeHtml(d.id)}">Sahkan bayaran</button>`
+        : `<button type="button" class="cp-btn-ghost" data-record-booking="${escapeHtml(d.booking_id)}">Terbit resit</button>`)}</td>
     </tr>`;
 }
 
@@ -458,6 +468,7 @@ async function openRecordModal(preselectId = null) {
   const driverTag = (b) => {
     const d = declarationFor(b.id);
     if (!d) return '';
+    if (d.outcome === 'paid_noncash') return ` · Pemandu: ${CHANNEL_LABEL[d.pay_channel] || 'online'} ${money(d.amount_rm)}, semak penyata`;
     return d.outcome === 'received' ? ` · Pemandu kutip ${money(d.amount_rm)}` : ' · Pemandu: belum dibayar';
   };
   const options = bookings.map((b) =>
@@ -515,9 +526,12 @@ async function openRecordModal(preselectId = null) {
     if (decl) {
       const head = document.createElement('div');
       head.className = 'cp-driver-head';
+      const who = `${decl.driver_name || 'Pemandu'} (${decl.plate_number || '-'})`;
       head.textContent = decl.outcome === 'received'
-        ? `${decl.driver_name || 'Pemandu'} (${decl.plate_number || '-'}) melaporkan tunai diterima ${money(decl.amount_rm)}`
-        : `${decl.driver_name || 'Pemandu'} (${decl.plate_number || '-'}) melaporkan pesakit belum membayar`;
+        ? `${who} melaporkan tunai diterima ${money(decl.amount_rm)}`
+        : decl.outcome === 'paid_noncash'
+          ? `${who} melaporkan bayaran ${CHANNEL_LABEL[decl.pay_channel] || 'online'} ${money(decl.amount_rm)} (ruj. ${decl.reference || '-'}). Jika betul, sahkan dalam senarai Bayaran Dilaporkan Pemandu, bukan sebagai tunai.`
+          : `${who} melaporkan pesakit belum membayar`;
       const meta = document.createElement('div');
       meta.className = 'cp-sub';
       meta.textContent = `Dilaporkan ${fmtDateTime(decl.declared_at)}${decl.reason ? ` · Sebab: ${decl.reason}` : ''}`;
@@ -554,6 +568,44 @@ async function openRecordModal(preselectId = null) {
   form.discount.addEventListener('change', refresh);
   form.tendered.addEventListener('input', refresh);
   refresh();
+}
+
+/* ------------------------------ confirm QR / e-wallet / transfer ------------------------------ */
+function openConfirmNoncashModal(declarationId) {
+  const d = state.declarations.find((x) => x.id === declarationId);
+  if (!d) return;
+  const b = d.booking || {};
+  const channel = CHANNEL_LABEL[d.pay_channel] || 'Online';
+  openModal({
+    title: `Sahkan bayaran ${channel}`,
+    submitLabel: 'Sahkan & tanda sudah dibayar',
+    body: `
+      <div class="cp-summary">
+        <div><span>Tempahan</span><b>${escapeHtml(d.invoice_number)} · ${escapeHtml(b.patient_name || '-')}</b></div>
+        <div><span>Kaedah</span><b>${escapeHtml(channel)}</b></div>
+        <div><span>No. rujukan</span><b>${escapeHtml(d.reference || '-')}</b></div>
+        <div><span>Perlu dibayar</span><b>${d.expected_rm != null ? money(d.expected_rm) : '-'}</b></div>
+        <div class="is-total"><span>Dilaporkan pemandu</span><b>${money(d.amount_rm)}</b></div>
+      </div>
+      ${d.reason ? `<p class="cp-hint">Sebab jumlah berbeza: ${escapeHtml(d.reason)}</p>` : ''}
+      <p class="cp-hint">Dilaporkan oleh ${escapeHtml(d.driver_name || '-')} (${escapeHtml(d.plate_number || '-')}), ${fmtDateTime(d.declared_at)}.</p>
+      <label class="cp-field cp-check cp-check-wide"><input type="checkbox" name="checked" required><span>Saya telah menyemak penyata bank atau e-wallet, dan bayaran ${money(d.amount_rm)} dengan rujukan ini telah masuk.</span></label>
+      <label class="cp-field"><span>Catatan (pilihan)</span>
+        <textarea class="form-input-element" name="notes" rows="2" maxlength="300"></textarea></label>`,
+    onSubmit: async (f, showError) => {
+      if (!f.checked.checked) { showError('Tandakan bahawa anda telah menyemak penyata.'); return true; }
+      const { error } = await getSupabaseClient().rpc('confirm_noncash_payment', {
+        p_declaration_id: d.id,
+        p_notes: f.notes.value.trim() || null
+      });
+      if (error) {
+        const missing = error.code === 'PGRST202' || /confirm_noncash_payment/.test(error.message || '');
+        throw new Error(missing ? 'Fungsi pengesahan belum dipasang. Jalankan supabase_driver_noncash_payments.sql dalam Supabase.' : error.message);
+      }
+      notify(`✅ Bayaran ${channel} ${d.invoice_number} disahkan`);
+      await renderCashPaymentView();
+    }
+  });
 }
 
 /* ------------------------------ void ------------------------------ */
@@ -711,6 +763,7 @@ export function initCashPaymentModule(portalState, showToast) {
     if (t.dataset.cptab) { state.tab = t.dataset.cptab; applyTab(); }
     else if (t.id === 'cpNewPayment') openRecordModal();
     else if (t.dataset.recordBooking) openRecordModal(t.dataset.recordBooking);
+    else if (t.dataset.confirmNoncash) openConfirmNoncashModal(t.dataset.confirmNoncash);
     else if (t.id === 'cpNewDiscount') openDiscountModal();
     else if (t.id === 'cpExportCsv') exportCsv();
     else if (t.dataset.void) openVoidModal(t.dataset.void);

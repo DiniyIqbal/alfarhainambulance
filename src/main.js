@@ -1542,7 +1542,7 @@ function populatePrintableInvoice(baseFare, extraKm, extraKmRate, extraDistanceF
     ? []
     : [...(pkg.includedStaff || []), ...(pkg.includedEquipment || [])];
   const payNote = isPaid
-    ? `Dibayar melalui ${state.paymentMethod === 'chip' ? 'CHIP (FPX / DuitNow / Kad)' : 'tunai'}`
+    ? `Dibayar melalui ${({ chip: 'CHIP (FPX / DuitNow / Kad)', qr: 'QR', ewallet: 'e-wallet', bank_transfer: 'pindahan online' })[state.paymentMethod] || 'tunai'}`
     : '';
 
   const tbody = document.getElementById('invTableBody');
@@ -5501,7 +5501,7 @@ async function renderUserProfileRecords() {
     const tripStatus = deriveCustomerStatus(rec);
     const isClosed = tripStatus.code === 'ditolak' || tripStatus.code === 'dibatalkan';
     const tripStatusClass = isClosed ? 'closed' : (tripStatus.code === 'selesai' ? 'success' : 'active');
-    const payMethod = (rec.payment_method === 'chip' || rec.paymentMethod === 'chip') ? 'CHIP GATEWAY' : 'TUNAI';
+    const payMethod = ({ chip: 'CHIP GATEWAY', qr: 'QR', ewallet: 'E-WALLET', bank_transfer: 'PINDAHAN ONLINE' })[rec.payment_method || rec.paymentMethod] || 'TUNAI';
     const payStatusLower = String(rec.payment_status || 'unpaid').toLowerCase();
     const strictPaid = payStatusLower === 'paid';
     const bookingStatusLower = String(rec.booking_status || '').toLowerCase();

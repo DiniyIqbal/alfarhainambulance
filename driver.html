@@ -1087,13 +1087,21 @@
 
           <div id="cashCollectBlock" hidden>
             <fieldset class="driver-choice-group">
-              <legend class="driver-field-label">Adakah pesakit membayar tunai sekarang?</legend>
-              <label class="driver-choice"><input type="radio" name="cashOutcome" value="received"> <span>Ya, tunai diterima</span></label>
+              <legend class="driver-field-label">Bagaimana pesakit membayar?</legend>
+              <label class="driver-choice"><input type="radio" name="cashOutcome" value="received"> <span>Tunai diterima</span></label>
+              <label class="driver-choice"><input type="radio" name="cashOutcome" value="paid_noncash"> <span>Online, QR atau e-wallet</span></label>
               <label class="driver-choice"><input type="radio" name="cashOutcome" value="not_paid"> <span>Belum dibayar</span></label>
             </fieldset>
 
+            <fieldset class="driver-choice-group driver-choice-group-3" id="cashChannelBlock" hidden>
+              <legend class="driver-field-label">Kaedah</legend>
+              <label class="driver-choice"><input type="radio" name="cashChannel" value="bank_transfer"> <span>Pindahan online</span></label>
+              <label class="driver-choice"><input type="radio" name="cashChannel" value="qr"> <span>QR</span></label>
+              <label class="driver-choice"><input type="radio" name="cashChannel" value="ewallet"> <span>E-wallet</span></label>
+            </fieldset>
+
             <div id="cashAmountBlock" class="driver-field-block" hidden>
-              <label for="cashReceivedInput" class="driver-field-label">Jumlah tunai yang anda simpan (RM)</label>
+              <label for="cashReceivedInput" class="driver-field-label" id="cashAmountLabel">Jumlah tunai yang anda simpan (RM)</label>
               <div class="driver-odometer-input-wrap">
                 <span aria-hidden="true" style="font-weight:800;color:var(--driver-text-heading);">RM</span>
                 <input type="number" id="cashReceivedInput" class="driver-odometer-input" inputmode="decimal" step="0.01" min="0" max="99999" placeholder="0.00" aria-describedby="cashAmountHint">
@@ -1101,12 +1109,20 @@
               <p class="driver-field-hint" id="cashAmountHint">Selepas baki dipulangkan kepada pesakit.</p>
             </div>
 
+            <div id="cashReferenceBlock" class="driver-field-block" hidden>
+              <label for="cashReferenceInput" class="driver-field-label">No. rujukan transaksi</label>
+              <div class="driver-odometer-input-wrap">
+                <input type="text" id="cashReferenceInput" class="driver-text-input" maxlength="60" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-describedby="cashReferenceHint">
+              </div>
+              <p class="driver-field-hint" id="cashReferenceHint">Salin daripada skrin "berjaya" pada telefon pesakit.</p>
+            </div>
+
             <div id="cashReasonBlock" class="driver-field-block" hidden>
               <label for="cashReasonInput" class="driver-field-label" id="cashReasonLabel">Sebab</label>
               <textarea id="cashReasonInput" class="driver-modal-textarea" style="height:52px;" maxlength="300"></textarea>
             </div>
 
-            <p class="driver-field-hint">Serahkan tunai kepada HQ. HQ akan menyemak jumlah ini dan mengeluarkan resit kepada pesakit.</p>
+            <p class="driver-field-hint" id="cashFooterHint">Pilih cara pesakit membayar.</p>
           </div>
         </div>
 

@@ -5292,6 +5292,8 @@ body {
 .cp-driver-box { padding: 10px 14px; border-radius: var(--radius-sm); border: 1px solid var(--border-card); font-size: 0.84rem; }
 .cp-driver-box[hidden] { display: none; }
 .cp-driver-head { font-weight: 700; color: var(--text-main); }
+.cp-check-wide { align-self: stretch; align-items: flex-start; font-weight: 600; color: var(--text-main); line-height: 1.4; }
+.cp-check-wide input { margin-top: 2px; flex-shrink: 0; }
 
 /* ---- modal ---- */
 .cp-overlay {
