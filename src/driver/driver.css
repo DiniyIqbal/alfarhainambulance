@@ -501,7 +501,7 @@ body.driver-body {
 .driver-two-col-grid {
   display: grid;
   /* minmax(0, ...) lets a column shrink below its content's natural width;
-     plain 1fr let the odometer input push the photo card off screen. */
+     plain 1fr let a wide input push the other card off screen. */
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
 }
@@ -1891,3 +1891,122 @@ button.driver-card-btn {
 .driver-stage-hero { padding-bottom: 16px; }
 
 .driver-hero-card .driver-hero-link-btn { background: transparent !important; box-shadow: none !important; color: #FFFFFF !important; }
+
+/* ---------------------------------------------------------------------
+   SCREEN 07: trip log, cash declaration
+   --------------------------------------------------------------------- */
+.driver-text-input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--driver-text-heading);
+}
+
+.driver-text-input:focus { outline: none; }
+.driver-odometer-input-wrap:focus-within { outline: 2.5px solid var(--driver-red); outline-offset: 2px; }
+
+.driver-trip-log {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  margin-top: 8px;
+}
+
+.driver-trip-log-row {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr) auto;
+  gap: 4px 10px;
+  align-items: baseline;
+  padding: 8px 0;
+  border-top: 1px solid var(--driver-border-subtle);
+  font-size: 0.76rem;
+}
+
+.driver-trip-log-row:first-child { border-top: none; padding-top: 2px; }
+
+.driver-trip-log-label {
+  font-weight: 700;
+  color: var(--driver-text-muted);
+}
+
+.driver-trip-log-place {
+  font-weight: 700;
+  color: var(--driver-text-heading);
+  overflow-wrap: anywhere;
+}
+
+.driver-trip-log-time {
+  font-weight: 800;
+  color: var(--driver-text-heading);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.driver-trip-log-time.is-missing,
+.driver-trip-log-place.is-missing {
+  color: var(--driver-text-dim);
+  font-weight: 600;
+}
+
+.driver-field-label {
+  display: block;
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--driver-text-muted);
+  margin-bottom: 6px;
+}
+
+.driver-field-hint {
+  font-size: 0.7rem;
+  color: var(--driver-text-muted);
+  margin-top: 6px;
+}
+
+.driver-field-block { margin-top: 10px; }
+
+.driver-cash-line {
+  font-size: 0.8rem;
+  color: var(--driver-text-body);
+  margin-top: 6px;
+}
+
+.driver-cash-line b { color: var(--driver-text-heading); font-variant-numeric: tabular-nums; }
+
+.driver-choice-group {
+  border: none;
+  margin-top: 10px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.driver-choice-group legend { grid-column: 1 / -1; }
+
+.driver-choice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 8px 12px;
+  border-radius: var(--driver-radius-sm);
+  border: 1.5px solid var(--driver-border);
+  background: var(--driver-bg-card);
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--driver-text-heading);
+  cursor: pointer;
+}
+
+.driver-choice input { accent-color: var(--driver-red); width: 18px; height: 18px; flex-shrink: 0; cursor: pointer; }
+.driver-choice:has(input:checked) { border-color: var(--driver-red); color: var(--driver-red); }
+.driver-choice:has(input:focus-visible) { outline: 2.5px solid var(--driver-red); outline-offset: 2px; }
+
+@media (max-width: 340px) {
+  .driver-choice-group { grid-template-columns: 1fr; }
+  .driver-trip-log-row { grid-template-columns: 1fr auto; }
+  .driver-trip-log-place { grid-column: 1 / -1; grid-row: 2; }
+}

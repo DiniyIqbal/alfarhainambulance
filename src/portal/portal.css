@@ -5286,6 +5286,12 @@ body {
 .cp-pill.is-ok { background: #DCFCE7; color: #166534; }
 .cp-pill.is-warn { background: #FEF3C7; color: #92400E; }
 .cp-pill.is-void { background: #FEE2E2; color: #991B1B; }
+.cp-driver-card { margin-bottom: 16px; }
+.cp-driver-card .cp-hint { margin: 0 0 10px; }
+.cp-driver-box .cp-sub { max-width: none; }
+.cp-driver-box { padding: 10px 14px; border-radius: var(--radius-sm); border: 1px solid var(--border-card); font-size: 0.84rem; }
+.cp-driver-box[hidden] { display: none; }
+.cp-driver-head { font-weight: 700; color: var(--text-main); }
 
 /* ---- modal ---- */
 .cp-overlay {

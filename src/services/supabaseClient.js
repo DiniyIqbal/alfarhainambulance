@@ -636,7 +636,8 @@ function mapDriverStatusToTripStatus(statusStr) {
 }
 
 // Update booking status (e.g. En Route, On Scene, In Transit, Arrived)
-export async function updateBookingStatusInSupabase(invoiceNumber, newStatus, extraData = {}) {
+// extraData.audit: extra fields for this step's audit_trail entry (not a booking column).
+export async function updateBookingStatusInSupabase(invoiceNumber, newStatus, { audit: auditExtra = null, ...extraData } = {}) {
   const mappedTripStatus = extraData.trip_status || mapDriverStatusToTripStatus(newStatus);
   const nowIso = new Date().toISOString();
 
@@ -694,7 +695,7 @@ export async function updateBookingStatusInSupabase(invoiceNumber, newStatus, ex
       if (cur && Array.isArray(cur.audit_trail)) {
         fieldsToUpdate.audit_trail = [
           ...cur.audit_trail,
-          { at: nowIso, by: 'driver', action: 'driver_status', status: newStatus, trip_status: mappedTripStatus || null }
+          { ...(auditExtra || {}), at: nowIso, by: 'driver', action: 'driver_status', status: newStatus, trip_status: mappedTripStatus || null }
         ];
       }
     } catch (e) { /* audit is best effort */ }
@@ -763,6 +764,47 @@ export async function appendDriverAuditNote(invoiceNumber, entry = {}) {
     return { success: true };
   } catch (err) {
     return { success: false, error: err.message };
+  }
+}
+
+// Driver's cash statement for a booking, written by driver_declare_cash()
+// (supabase_driver_cash_declarations.sql). It does not mark the booking paid.
+// Returns { success, row } or { success: false, error, code }.
+export async function declareDriverCash(invoiceNumber, { outcome, amountRm = 0, reason = null } = {}) {
+  const supabase = getSupabaseClient();
+  if (!supabase) return { success: true, offline: true, row: null };
+  try {
+    const { data, error } = await supabase.rpc('driver_declare_cash', {
+      p_invoice: invoiceNumber,
+      p_outcome: outcome,
+      p_amount: outcome === 'received' ? amountRm : 0,
+      p_reason: reason || null
+    });
+    if (error) {
+      const missing = error.code === 'PGRST202' || error.code === '42883'
+        || (/driver_declare_cash/.test(error.message || '') && /not find|does not exist/i.test(error.message || ''));
+      return { success: false, error: missing ? 'Fungsi kutipan tunai belum dipasang di pelayan. Hubungi HQ.' : error.message, code: missing ? 'missing' : error.code };
+    }
+    return { success: true, row: data || null };
+  } catch (err) {
+    return { success: false, error: err.message };
+  }
+}
+
+// The caller's own declaration for a booking, or null (none yet, offline, or table not installed).
+export async function fetchDriverCashDeclaration(invoiceNumber) {
+  const supabase = getSupabaseClient();
+  if (!supabase || !invoiceNumber) return null;
+  try {
+    const { data, error } = await supabase
+      .from('driver_cash_declarations')
+      .select('outcome, amount_rm, declared_at')
+      .eq('invoice_number', invoiceNumber)
+      .maybeSingle();
+    if (error || !data) return null;
+    return data;
+  } catch (e) {
+    return null;
   }
 }
 

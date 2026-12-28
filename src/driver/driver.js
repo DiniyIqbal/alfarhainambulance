@@ -13,6 +13,8 @@ import {
   fetchActiveMissionForDriver,
   subscribeToUnifiedSync,
   createLiveSyncHeartbeat,
+  declareDriverCash,
+  fetchDriverCashDeclaration,
   DEMO_MODE
 } from '../services/supabaseClient.js';
 import { createInAppNotification } from '../services/bookingManagementService.js';
@@ -25,6 +27,7 @@ import {
 import { createDeviceLocationTracker, WEAK_ACCURACY_M } from './deviceLocation.js';
 import { publishLiveLocation, clearLiveLocation, parseCoords } from '../services/liveLocationService.js';
 import { haversineKm, estimateDurationMin, fetchRoadRoute } from '../services/routingService.js';
+import { loadGoogleMaps } from '../services/googleMapsService.js';
 
 // Map centre when neither the phone nor the booking gives a position.
 const HQ_COORDS = [5.8234, 102.2471];
@@ -62,9 +65,14 @@ const state = {
     branch: 'Kok Lanas HQ',
     driverName: 'Abe Di / Syalihan',
     crewName: 'Krew Bertugas',
-    odometerStart: 0,
-    odometerEnd: 0,
     recordedDistance: 0,
+    // When and where each stage happened: { start, pickup, dest, done }, each { at, lat, lng, place }.
+    tripLog: {},
+    paymentMethod: null,
+    paymentStatus: null,
+    amountDue: null,
+    paidAmount: null,
+    cashDeclared: null, // { outcome, amountRm } once sent to HQ
     status: 'Sedia menerima tugasan'
   },
   checklist: {
@@ -92,7 +100,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   initNavigationTabs();
   initStepActions();
   initChecklists();
-  initOdometerTracker();
+  initCashForm();
   initModals();
   initFieldActions();
   initDeviceLocationUi();
@@ -259,9 +267,9 @@ export function switchTab(tabName) {
 // =====================================================================
 // 3. STEP ACTIONS & MISSION LIFECYCLE
 // =====================================================================
-async function syncDriverStepStatus(statusLabel) {
+async function syncDriverStepStatus(statusLabel, audit = null) {
   try {
-    const res = await updateBookingStatusInSupabase(state.activeMission.code, statusLabel);
+    const res = await updateBookingStatusInSupabase(state.activeMission.code, statusLabel, audit ? { audit } : {});
     if (res && res.success === false) {
       showDriverToast('Status tidak sampai ke HQ. Memuat semula tugasan daripada pelayan...');
       await reloadMissionFromServer();
@@ -342,10 +350,12 @@ function initStepActions() {
   if (btnArrivedPickup) {
     btnArrivedPickup.addEventListener('click', async () => {
       playSuccessChime();
+      const pos = freshFixForAudit();
+      markTripPoint('pickup', pos);
       state.activeMission.status = 'Di Lokasi Pengambilan';
       state.currentStep = 5;
       renderActiveView();
-      await syncDriverStepStatus('Di Lokasi Pengambilan');
+      await syncDriverStepStatus('Di Lokasi Pengambilan', pos);
     });
   }
 
@@ -366,55 +376,82 @@ function initStepActions() {
   if (btnArrivedHospital) {
     btnArrivedHospital.addEventListener('click', async () => {
       playSuccessChime();
+      const pos = freshFixForAudit();
+      markTripPoint('dest', pos);
       state.activeMission.status = 'Tiba di Hospital';
       state.currentStep = 7;
       renderActiveView();
-      await syncDriverStepStatus('Tiba di Hospital');
+      await syncDriverStepStatus('Tiba di Hospital', pos);
     });
   }
 
-  // Screen 07: Sahkan Tamat Tugasan -> Move to Screen 08 (with Partner Completion Evidence if Partner Driver)
+  // Screen 07: Sahkan Tamat Tugasan -> Move to Screen 08.
+  // A cash trip cannot close until the driver's cash record has reached HQ.
   const btnConfirmHandover = document.getElementById('btnConfirmHandover');
+  let handoverInFlight = false;
   if (btnConfirmHandover) {
     btnConfirmHandover.addEventListener('click', async () => {
-      playSuccessChime();
-      state.activeMission.status = 'Selesai';
-      state.currentStep = 8;
-
-      if (state.isPartnerDriver && state.partnerOfferId) {
-        const receiverName = document.getElementById('handoverReceiverInput')?.value?.trim() || 'Unit Kecemasan Hospital';
-        const notes = document.getElementById('handoverNotesInput')?.value?.trim() || 'Diserahkan dengan selamat';
-        const odoEnd = Number(document.getElementById('odometerEndInput')?.value || state.activeMission.odometerEnd || 124607);
-        const cashVal = state.partnerCashAuthorized
-          ? Number(document.getElementById('partnerCashCollectedInput')?.value || 0)
-          : 0;
-
-        try {
-          updatePartnerTripProgress(
-            {
-              role: 'partner_driver',
-              email: 'pemandu.medicare@gmail.com',
-              name: 'Mohd Hafizuddin bin Razak',
-              partnerCompanyId: state.partnerCompanyId
-            },
-            {
-              offerId: state.partnerOfferId,
-              tripProgress: 'Selesai',
-              handoverReceiverName: receiverName,
-              completionNotes: notes,
-              odometerStartKm: state.activeMission.odometerStart,
-              odometerEndKm: odoEnd,
-              cashCollectedRm: cashVal
-            }
-          );
-          showDriverToast('✓ Bukti penyiapan tugasan Rakan Ambulans dihantar ke HQ untuk pengesahan.');
-        } catch (err) {
-          console.warn('Partner trip progress notice:', err);
-        }
+      if (handoverInFlight) return;
+      const m = state.activeMission;
+      const cash = readCashDeclaration();
+      if (!cash.ok) {
+        playAlertSound();
+        showDriverToast(`⚠️ ${cash.error}`);
+        cash.focusEl?.focus();
+        return;
       }
 
-      switchTab('rekod');
-      await syncDriverStepStatus('Selesai');
+      handoverInFlight = true;
+      btnConfirmHandover.disabled = true;
+      try {
+        const receiverName = document.getElementById('handoverReceiverInput')?.value?.trim() || 'Unit Kecemasan Hospital';
+        const notes = document.getElementById('handoverNotesInput')?.value?.trim() || 'Diserahkan dengan selamat';
+
+        if (cash.entry && !isNoMission(m)) {
+          const sent = await sendCashDeclaration(m.code, cash);
+          if (!sent) return;
+          m.cashDeclared = { outcome: cash.entry.outcome, amountRm: cash.entry.amount_rm };
+        }
+
+        playSuccessChime();
+        const pos = freshFixForAudit();
+        markTripPoint('done', pos);
+        m.status = 'Selesai';
+        state.currentStep = 8;
+
+        if (state.isPartnerDriver && state.partnerOfferId) {
+          const cashVal = state.partnerCashAuthorized
+            ? Number(document.getElementById('partnerCashCollectedInput')?.value || 0)
+            : 0;
+          try {
+            updatePartnerTripProgress(
+              {
+                role: 'partner_driver',
+                email: 'pemandu.medicare@gmail.com',
+                name: 'Mohd Hafizuddin bin Razak',
+                partnerCompanyId: state.partnerCompanyId
+              },
+              {
+                offerId: state.partnerOfferId,
+                tripProgress: 'Selesai',
+                handoverReceiverName: receiverName,
+                completionNotes: notes,
+                cashCollectedRm: cashVal
+              }
+            );
+            showDriverToast('✓ Bukti penyiapan tugasan Rakan Ambulans dihantar ke HQ untuk pengesahan.');
+          } catch (err) {
+            console.warn('Partner trip progress notice:', err);
+          }
+        }
+
+        updateMissionUI();
+        switchTab('rekod');
+        await syncDriverStepStatus('Selesai', { ...(pos || {}), receiver: receiverName, notes });
+      } finally {
+        handoverInFlight = false;
+        btnConfirmHandover.disabled = false;
+      }
     });
   }
 
@@ -651,10 +688,8 @@ function updateMissionUI() {
   const screen05DestEl = document.getElementById('screen05DestName');
   if (screen05DestEl) screen05DestEl.textContent = isEmpty ? '-' : (m.destLocation || '-');
 
-  const odoStartDisplayEl = document.getElementById('odometerStartDisplay');
-  if (odoStartDisplayEl) {
-    odoStartDisplayEl.textContent = m.odometerStart ? `${m.odometerStart} km` : '0 km';
-  }
+  renderTripLog(m, isEmpty);
+  renderCashCard(m, isEmpty);
 
   const completedCountEl = document.getElementById('driverSummaryCompletedCount');
   if (completedCountEl) {
@@ -676,8 +711,12 @@ function updateMissionUI() {
     if (rekodMetaEl) rekodMetaEl.textContent = `${m.patientName || 'Pesakit AMC'} - ${m.ambulancePlate || '-'}`;
     if (rekodStatusEl) rekodStatusEl.textContent = m.status || 'Selesai';
     if (rekodDistEl) rekodDistEl.textContent = `${m.recordedDistance || 0} km`;
-    const handoverVal = document.getElementById('handoverTimeInput')?.value;
-    if (rekodEndTimeEl) rekodEndTimeEl.textContent = handoverVal || '-';
+    const log = m.tripLog || {};
+    if (rekodEndTimeEl) rekodEndTimeEl.textContent = fmtClock(log.done?.at);
+    [['rekodStop1Time', log.start], ['rekodStop2Time', log.pickup], ['rekodStop3Time', log.dest]].forEach(([id, point]) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = fmtClock(point?.at);
+    });
   }
 
   // Update Route Cities & Labels
@@ -729,10 +768,18 @@ function applyBookingToDriverState(booking, autoSwitch = false) {
       || parseCoords(booking.route_snapshot?.destinationCoords)
       || prev.destCoords || null,
     status: booking.status || 'Menunggu penerimaan',
-    tripStatus: booking.trip_status || booking.tripStatus || ''
+    tripStatus: booking.trip_status || booking.tripStatus || '',
+    tripLog: mergeTripLog(prev.tripLog, tripLogFromAudit(booking.audit_trail)),
+    paymentMethod: booking.payment_method ?? prev.paymentMethod ?? null,
+    paymentStatus: booking.payment_status ?? prev.paymentStatus ?? null,
+    amountDue: booking.amount_due ?? booking.total_fare ?? prev.amountDue ?? null,
+    paidAmount: booking.paid_amount ?? prev.paidAmount ?? null,
+    cashDeclared: prev.cashDeclared || null
   };
 
   syncStepWithStatus(state.activeMission.status, state.activeMission.tripStatus);
+  // Only the Serahan screen needs it, so skip the lookup on earlier steps.
+  if (!state.activeMission.cashDeclared && state.currentStep >= 7) refreshCashDeclaration(code);
   updateMissionUI();
 
   if (autoSwitch) {
@@ -934,22 +981,311 @@ function updateChecklistProgress() {
 }
 
 // =====================================================================
-// 5. ODOMETER CALCULATION
+// 5. TRIP LOG & CASH DECLARATION (screen 07)
 // =====================================================================
-function initOdometerTracker() {
-  const endInput = document.getElementById('odometerEndInput');
-  const distEl = document.getElementById('recordedDistanceVal');
+// Statuses this app writes, and the trip-log point each one marks.
+const TRIP_LOG_STATUS = {
+  'menuju lokasi': 'start',
+  'di lokasi pengambilan': 'pickup',
+  'tiba di hospital': 'dest',
+  'selesai': 'done'
+};
 
-  if (endInput && distEl) {
-    endInput.addEventListener('input', () => {
-      const endVal = parseInt(endInput.value, 10) || state.activeMission.odometerStart;
-      const startVal = state.activeMission.odometerStart;
-      const diff = Math.max(0, endVal - startVal);
-      distEl.textContent = `${diff} km`;
-      state.activeMission.odometerEnd = endVal;
-      state.activeMission.recordedDistance = diff;
-    });
+// Rebuild the trip log from the booking's audit trail, so it survives a reload.
+// A repeated status (driver went back a step) keeps the latest time.
+function tripLogFromAudit(trail) {
+  const log = {};
+  if (!Array.isArray(trail)) return log;
+  for (const e of trail) {
+    if (!e || e.by !== 'driver') continue;
+    if (e.action === 'driver_status') {
+      const key = TRIP_LOG_STATUS[String(e.status || '').toLowerCase().trim()];
+      if (key && e.at) log[key] = { ...log[key], at: e.at };
+    } else if (e.action === 'trip_start_location' && Number.isFinite(e.lat) && Number.isFinite(e.lng)) {
+      log.start = { ...log.start, lat: e.lat, lng: e.lng, place: e.place || null, noGps: false };
+    } else if (e.action === 'trip_started_without_gps') {
+      log.start = { ...log.start, noGps: true };
+    }
   }
+  return log;
+}
+
+// Read back this driver's cash record from the protected table (not the audit
+// trail, which patients can also append to), so a reload keeps the card closed.
+async function refreshCashDeclaration(code) {
+  const row = await fetchDriverCashDeclaration(code);
+  if (!row || state.activeMission.code !== code) return;
+  state.activeMission.cashDeclared = { outcome: row.outcome, amountRm: Number(row.amount_rm) };
+  updateMissionUI();
+}
+
+// Send the cash record to HQ. Returns false (after telling the driver) if it did not land.
+async function sendCashDeclaration(code, cash) {
+  const e = cash.entry;
+  const res = await declareDriverCash(code, { outcome: e.outcome, amountRm: e.amount_rm, reason: e.reason });
+  if (!res.success && res.code === '23505') {
+    showDriverToast('Kutipan untuk tugasan ini sudah direkod sebelum ini.');
+    return true;
+  }
+  if (!res.success && res.code === 'missing') {
+    // Server migration not run yet: keep the trip moving and leave the record in the booking timeline.
+    const ok = await notifyHqFromDriver(code, 'cash', cash.title, e.note, e);
+    if (!ok) showDriverToast('Rekod bayaran belum sampai ke HQ. Semak sambungan dan cuba lagi, atau hubungi HQ.');
+    return ok;
+  }
+  if (!res.success) {
+    showDriverToast(`Rekod bayaran tidak diterima: ${res.error || 'ralat pelayan'}. Cuba lagi atau hubungi HQ.`);
+    return false;
+  }
+  createInAppNotification({
+    bookingRef: code,
+    recipientEmail: 'admin',
+    recipientRole: 'admin',
+    title: `${cash.title}: ${code}`,
+    message: e.note,
+    notificationType: 'DRIVER_CASH'
+  });
+  return true;
+}
+
+// What the server knows wins; what this phone noted fills the gaps.
+function mergeTripLog(local = {}, server = {}) {
+  const out = {};
+  ['start', 'pickup', 'dest', 'done'].forEach((k) => {
+    if (local?.[k] || server?.[k]) out[k] = { ...(local?.[k] || {}), ...(server?.[k] || {}) };
+  });
+  return out;
+}
+
+function markTripPoint(key, extra = null) {
+  const m = state.activeMission;
+  m.tripLog = { ...(m.tripLog || {}), [key]: { ...(m.tripLog?.[key] || {}), ...(extra || {}), at: new Date().toISOString() } };
+}
+
+// This phone's position for an audit entry, only if the fix is recent.
+function freshFixForAudit() {
+  const fix = locationTracker.getState().fix;
+  if (!fix || !locationTracker.hasFreshFix()) return null;
+  return {
+    lat: Number(fix.lat.toFixed(6)),
+    lng: Number(fix.lng.toFixed(6)),
+    accuracy_m: fix.accuracy != null ? Math.round(fix.accuracy) : null
+  };
+}
+
+// Street or area name for a GPS point. Gives up after 5 s; null means show coordinates.
+async function placeNameFor(lat, lng) {
+  try {
+    const lookup = (async () => {
+      const google = await loadGoogleMaps();
+      if (!google?.maps?.Geocoder) return null;
+      const res = await new google.maps.Geocoder().geocode({ location: { lat, lng } });
+      return res?.results?.[0]?.formatted_address || null;
+    })();
+    const timeout = new Promise((resolve) => setTimeout(() => resolve(null), 5000));
+    return await Promise.race([lookup.catch(() => null), timeout]);
+  } catch (e) {
+    return null;
+  }
+}
+
+function fmtClock(iso) {
+  if (!iso) return '-';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '-';
+  const time = d.toLocaleTimeString('ms-MY', { hour: '2-digit', minute: '2-digit', hour12: false });
+  const sameDay = d.toDateString() === new Date().toDateString();
+  return sameDay ? time : `${d.toLocaleDateString('ms-MY', { day: '2-digit', month: 'short' })} ${time}`;
+}
+
+const fmtRm = (n) => `RM ${Number(n).toFixed(2)}`;
+
+function setLogCell(id, text, missing) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.textContent = text;
+  el.classList.toggle('is-missing', Boolean(missing));
+}
+
+function renderTripLog(m, isEmpty) {
+  const log = isEmpty ? {} : (m.tripLog || {});
+  const start = log.start || {};
+  let startPlace = 'Tidak direkod';
+  if (start.place) startPlace = start.place;
+  else if (Number.isFinite(start.lat) && Number.isFinite(start.lng)) startPlace = `${start.lat.toFixed(5)}, ${start.lng.toFixed(5)}`;
+  else if (start.noGps) startPlace = 'Tidak direkod (bertolak tanpa GPS)';
+  setLogCell('tripLogStartPlace', startPlace, !start.place && !Number.isFinite(start.lat));
+
+  [['tripLogStartTime', log.start], ['tripLogPickupTime', log.pickup], ['tripLogDestTime', log.dest], ['tripLogDoneTime', log.done]]
+    .forEach(([id, point]) => setLogCell(id, fmtClock(point?.at), !point?.at));
+
+  setLogCell('tripLogDoneNote', log.done?.at ? 'Tugasan disahkan tamat' : 'Dicatat apabila anda tekan Sahkan tamat tugasan', !log.done?.at);
+}
+
+const isNoMission = (m) => !m.code || m.code === 'TIADA TUGASAN';
+
+// What the cash card should show for this trip.
+function paymentView(m, isEmpty) {
+  if (isEmpty || state.isPartnerDriver) return { kind: 'hidden' };
+  const status = String(m.paymentStatus || 'unpaid').toLowerCase();
+  const method = String(m.paymentMethod || 'cash').toLowerCase();
+  const expected = m.amountDue != null && Number.isFinite(Number(m.amountDue)) ? Math.round(Number(m.amountDue) * 100) / 100 : null;
+  if (status === 'paid') return { kind: 'paid' };
+  if (method !== 'cash') return { kind: 'online' };
+  if (m.cashDeclared) return { kind: 'declared', expected };
+  return { kind: 'collect', expected };
+}
+
+let cashFormCode = null;
+
+function resetCashForm() {
+  document.querySelectorAll('input[name="cashOutcome"]').forEach((r) => { r.checked = false; });
+  const amount = document.getElementById('cashReceivedInput');
+  const reason = document.getElementById('cashReasonInput');
+  if (amount) amount.value = '';
+  if (reason) reason.value = '';
+  updateCashFormFields();
+}
+
+function renderCashCard(m, isEmpty) {
+  const card = document.getElementById('cashPaymentCard');
+  if (!card) return;
+  if (cashFormCode !== m.code) {
+    cashFormCode = m.code;
+    resetCashForm();
+  }
+  const view = paymentView(m, isEmpty);
+  card.hidden = view.kind === 'hidden';
+  if (card.hidden) return;
+
+  const pill = document.getElementById('cashStatusPill');
+  const line = document.getElementById('cashInfoLine');
+  const block = document.getElementById('cashCollectBlock');
+  const setPill = (text, tone) => {
+    if (!pill) return;
+    pill.textContent = text;
+    pill.className = `driver-pill driver-pill-${tone}`;
+  };
+  if (block) block.hidden = view.kind !== 'collect';
+  if (!line) return;
+
+  if (view.kind === 'paid') {
+    setPill('Sudah dibayar', 'green');
+    line.textContent = m.paidAmount != null
+      ? `Bayaran ${fmtRm(m.paidAmount)} sudah diterima. Jangan kutip tunai.`
+      : 'Bayaran sudah diterima. Jangan kutip tunai.';
+  } else if (view.kind === 'online') {
+    setPill('Dalam talian', 'amber');
+    line.textContent = 'Pesakit memilih bayaran dalam talian. Jangan kutip tunai. Jika pesakit mahu bayar tunai, hubungi HQ dahulu.';
+  } else if (view.kind === 'declared') {
+    setPill('Dihantar ke HQ', 'green');
+    line.textContent = m.cashDeclared.outcome === 'received'
+      ? `Tunai ${fmtRm(m.cashDeclared.amountRm)} sudah direkod. Serahkan tunai kepada HQ.`
+      : 'Direkod sebagai belum dibayar. HQ akan susuli dengan pesakit.';
+  } else {
+    setPill('Tunai belum dikutip', 'amber');
+    line.textContent = '';
+    if (view.expected != null) {
+      line.append('Jumlah perlu dikutip: ');
+      const b = document.createElement('b');
+      b.textContent = fmtRm(view.expected);
+      line.append(b);
+    } else {
+      line.textContent = 'Jumlah belum ditetapkan oleh HQ. Rekod jumlah yang anda terima.';
+    }
+    updateCashFormFields();
+  }
+}
+
+// Show the amount box and the reason box only when they are needed.
+function updateCashFormFields() {
+  const outcome = document.querySelector('input[name="cashOutcome"]:checked')?.value || '';
+  const view = paymentView(state.activeMission, isNoMission(state.activeMission));
+  const amountBlock = document.getElementById('cashAmountBlock');
+  const reasonBlock = document.getElementById('cashReasonBlock');
+  const reasonLabel = document.getElementById('cashReasonLabel');
+  const amountInput = document.getElementById('cashReceivedInput');
+  if (amountBlock) amountBlock.hidden = outcome !== 'received';
+  if (amountInput) amountInput.placeholder = view.expected != null ? view.expected.toFixed(2) : '0.00';
+
+  let reasonText = '';
+  if (outcome === 'not_paid') {
+    reasonText = 'Sebab belum dibayar (contoh: waris akan bayar di kaunter)';
+  } else if (outcome === 'received' && view.expected != null && amountInput && amountInput.value !== '') {
+    const amount = Number(amountInput.value);
+    if (Number.isFinite(amount) && Math.abs(amount - view.expected) >= 0.005) {
+      reasonText = `Sebab jumlah berbeza daripada ${fmtRm(view.expected)}`;
+    }
+  }
+  if (reasonBlock) reasonBlock.hidden = !reasonText;
+  if (reasonLabel && reasonText) reasonLabel.textContent = reasonText;
+}
+
+function initCashForm() {
+  document.querySelectorAll('input[name="cashOutcome"]').forEach((r) => {
+    r.addEventListener('change', () => {
+      playClickSound();
+      updateCashFormFields();
+      if (r.value === 'received' && r.checked) document.getElementById('cashReceivedInput')?.focus();
+    });
+  });
+  document.getElementById('cashReceivedInput')?.addEventListener('input', updateCashFormFields);
+}
+
+// Check the cash form before the trip closes. entry is null when nothing needs recording.
+function readCashDeclaration() {
+  const m = state.activeMission;
+  const view = paymentView(m, isNoMission(m));
+  if (view.kind !== 'collect') return { ok: true, entry: null };
+
+  const firstRadio = document.querySelector('input[name="cashOutcome"]');
+  const outcome = document.querySelector('input[name="cashOutcome"]:checked')?.value || '';
+  const amountEl = document.getElementById('cashReceivedInput');
+  const reasonEl = document.getElementById('cashReasonInput');
+  const reason = reasonEl?.value?.trim() || '';
+  const expected = view.expected;
+  const needLine = expected != null ? ` (perlu ${fmtRm(expected)})` : '';
+
+  if (!outcome) return { ok: false, error: 'Pilih sama ada pesakit sudah membayar tunai.', focusEl: firstRadio };
+
+  if (outcome === 'not_paid') {
+    if (!reason) return { ok: false, error: 'Nyatakan sebab bayaran belum dikutip.', focusEl: reasonEl };
+    return {
+      ok: true,
+      title: 'Bayaran tunai belum dikutip',
+      entry: {
+        action: 'driver_cash_declared',
+        outcome: 'not_paid',
+        amount_rm: 0,
+        expected_rm: expected,
+        reason,
+        note: `Tunai belum dikutip${needLine}. Sebab: ${reason}`
+      }
+    };
+  }
+
+  const raw = amountEl?.value ?? '';
+  const amount = Math.round(Number(raw) * 100) / 100;
+  if (raw === '' || !Number.isFinite(amount) || amount <= 0) {
+    return { ok: false, error: 'Masukkan jumlah tunai yang diterima.', focusEl: amountEl };
+  }
+  if (amount > 99999) return { ok: false, error: 'Jumlah terlalu besar. Semak semula.', focusEl: amountEl };
+  const differs = expected != null && Math.abs(amount - expected) >= 0.005;
+  if (differs && !reason) {
+    return { ok: false, error: `Jumlah berbeza daripada ${fmtRm(expected)}. Nyatakan sebabnya.`, focusEl: reasonEl };
+  }
+  return {
+    ok: true,
+    title: `Tunai dikutip pemandu ${fmtRm(amount)}`,
+    entry: {
+      action: 'driver_cash_declared',
+      outcome: 'received',
+      amount_rm: amount,
+      expected_rm: expected,
+      reason: differs ? reason : null,
+      note: `Tunai diterima ${fmtRm(amount)}${needLine}${differs ? `. Sebab beza: ${reason}` : ''}. Menunggu pengesahan HQ.`
+    }
+  };
 }
 
 // =====================================================================
@@ -1367,12 +1703,18 @@ function initModals() {
 const HQ_NOTE_KINDS = {
   decline: { action: 'driver_declined', type: 'DRIVER_DECLINED' },
   issue: { action: 'driver_issue', type: 'DRIVER_ISSUE' },
-  no_gps: { action: 'trip_started_without_gps', type: 'DRIVER_NO_GPS' }
+  no_gps: { action: 'trip_started_without_gps', type: 'DRIVER_NO_GPS' },
+  cash: { action: 'driver_cash_declared', type: 'DRIVER_CASH' }
 };
 
-async function notifyHqFromDriver(code, kind, title, detail) {
+// extra: more fields for the audit entry. Cash records also carry the
+// actor / timestamp / notes keys the portal's booking timeline reads.
+async function notifyHqFromDriver(code, kind, title, detail, extra = null) {
   const k = HQ_NOTE_KINDS[kind] || HQ_NOTE_KINDS.issue;
-  const res = await appendDriverAuditNote(code, { action: k.action, note: detail });
+  const portalKeys = kind === 'cash'
+    ? { actor: state.activeMission.driverName || 'Pemandu', timestamp: new Date().toISOString(), notes: detail }
+    : {};
+  const res = await appendDriverAuditNote(code, { ...(extra || {}), ...portalKeys, action: k.action, note: detail });
   if (!res.success) return false;
   createInAppNotification({
     bookingRef: code,
@@ -1486,6 +1828,10 @@ function showGpsRequiredModal(failure) {
 async function beginPickupTrip({ withoutGps, reason = '' }) {
   const code = state.activeMission.code;
   playSuccessChime();
+  const startFix = withoutGps ? null : locationTracker.getState().fix;
+  markTripPoint('start', startFix
+    ? { lat: Number(startFix.lat.toFixed(6)), lng: Number(startFix.lng.toFixed(6)), noGps: false }
+    : { noGps: true });
   state.activeMission.status = 'Menuju Lokasi';
   state.currentStep = 4;
   renderActiveView();
@@ -1501,15 +1847,24 @@ async function beginPickupTrip({ withoutGps, reason = '' }) {
     return;
   }
 
-  const fix = locationTracker.getState().fix;
+  const fix = startFix;
   if (fix) {
     const acc = fix.accuracy != null ? ` (ketepatan ±${Math.round(fix.accuracy)} m)` : '';
-    appendDriverAuditNote(code, {
-      action: 'trip_start_location',
-      lat: Number(fix.lat.toFixed(6)),
-      lng: Number(fix.lng.toFixed(6)),
-      accuracy_m: fix.accuracy != null ? Math.round(fix.accuracy) : null,
-      note: `Perjalanan dimulakan di ${fix.lat.toFixed(5)}, ${fix.lng.toFixed(5)}${acc}.`
+    const lat = Number(fix.lat.toFixed(6));
+    const lng = Number(fix.lng.toFixed(6));
+    placeNameFor(lat, lng).then((place) => {
+      if (place && state.activeMission.code === code && state.activeMission.tripLog?.start) {
+        state.activeMission.tripLog.start.place = place;
+        updateMissionUI();
+      }
+      return appendDriverAuditNote(code, {
+        action: 'trip_start_location',
+        lat,
+        lng,
+        place: place || null,
+        accuracy_m: fix.accuracy != null ? Math.round(fix.accuracy) : null,
+        note: `Perjalanan dimulakan di ${place || `${fix.lat.toFixed(5)}, ${fix.lng.toFixed(5)}`}${acc}.`
+      });
     }).catch(() => { /* the live position still reaches HQ */ });
   }
 }
