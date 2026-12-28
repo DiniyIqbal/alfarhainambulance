@@ -126,6 +126,17 @@ export default async function handler(req, res) {
         if (existing.booking_status !== 'approved') {
           return res.status(409).json({ success: false, error: 'Bayaran dalam talian dibuka selepas tempahan diluluskan oleh HQ.', code: 'NOT_APPROVED_YET' });
         }
+        // The driver already reported a cash or QR / e-wallet payment that HQ is
+        // still checking: a second online payment here would have no refund path.
+        const { data: reported, error: reportedErr } = await admin
+          .from('driver_cash_declarations')
+          .select('id')
+          .eq('booking_id', existing.id)
+          .in('outcome', ['received', 'paid_noncash'])
+          .limit(1);
+        if (!reportedErr && reported && reported.length) {
+          return res.status(409).json({ success: false, error: 'Pemandu telah merekod bayaran untuk tempahan ini. HQ sedang menyemaknya. Hubungi HQ jika perlu.', code: 'PAYMENT_REPORTED_BY_DRIVER' });
+        }
       }
     }
 

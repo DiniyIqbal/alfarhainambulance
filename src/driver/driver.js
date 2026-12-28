@@ -410,7 +410,7 @@ function initStepActions() {
         if (cash.entry && !isNoMission(m)) {
           const sent = await sendCashDeclaration(m.code, cash);
           if (!sent) return;
-          m.cashDeclared = { outcome: cash.entry.outcome, amountRm: cash.entry.amount_rm };
+          m.cashDeclared = { outcome: cash.entry.outcome, amountRm: cash.entry.amount_rm, channel: cash.entry.channel || null };
         }
 
         playSuccessChime();
@@ -1015,16 +1015,20 @@ function tripLogFromAudit(trail) {
 async function refreshCashDeclaration(code) {
   const row = await fetchDriverCashDeclaration(code);
   if (!row || state.activeMission.code !== code) return;
-  state.activeMission.cashDeclared = { outcome: row.outcome, amountRm: Number(row.amount_rm) };
+  state.activeMission.cashDeclared = { outcome: row.outcome, amountRm: Number(row.amount_rm), channel: row.pay_channel || null };
   updateMissionUI();
 }
 
 // Send the cash record to HQ. Returns false (after telling the driver) if it did not land.
 async function sendCashDeclaration(code, cash) {
   const e = cash.entry;
-  const res = await declareDriverCash(code, { outcome: e.outcome, amountRm: e.amount_rm, reason: e.reason });
-  if (!res.success && res.code === '23505') {
-    showDriverToast('Kutipan untuk tugasan ini sudah direkod sebelum ini.');
+  const res = await declareDriverCash(code, {
+    outcome: e.outcome, amountRm: e.amount_rm, reason: e.reason, channel: e.channel, reference: e.reference
+  });
+  // 23505 is either "this booking already has a record" (fine, move on) or
+  // "this reference was used for another booking" (the driver must fix it).
+  if (!res.success && res.code === '23505' && !/rujukan/i.test(res.error || '')) {
+    showDriverToast('Bayaran untuk tugasan ini sudah direkod sebelum ini.');
     return true;
   }
   if (!res.success && res.code === 'missing') {
@@ -1138,12 +1142,14 @@ function paymentView(m, isEmpty) {
 
 let cashFormCode = null;
 
+const CHANNEL_LABEL = { bank_transfer: 'pindahan online', qr: 'QR', ewallet: 'e-wallet' };
+
 function resetCashForm() {
-  document.querySelectorAll('input[name="cashOutcome"]').forEach((r) => { r.checked = false; });
-  const amount = document.getElementById('cashReceivedInput');
-  const reason = document.getElementById('cashReasonInput');
-  if (amount) amount.value = '';
-  if (reason) reason.value = '';
+  document.querySelectorAll('input[name="cashOutcome"], input[name="cashChannel"]').forEach((r) => { r.checked = false; });
+  ['cashReceivedInput', 'cashReasonInput', 'cashReferenceInput'].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.value = '';
+  });
   updateCashFormFields();
 }
 
@@ -1172,52 +1178,68 @@ function renderCashCard(m, isEmpty) {
   if (view.kind === 'paid') {
     setPill('Sudah dibayar', 'green');
     line.textContent = m.paidAmount != null
-      ? `Bayaran ${fmtRm(m.paidAmount)} sudah diterima. Jangan kutip tunai.`
-      : 'Bayaran sudah diterima. Jangan kutip tunai.';
+      ? `Bayaran ${fmtRm(m.paidAmount)} sudah diterima. Jangan kutip bayaran.`
+      : 'Bayaran sudah diterima. Jangan kutip bayaran.';
   } else if (view.kind === 'online') {
     setPill('Dalam talian', 'amber');
-    line.textContent = 'Pesakit memilih bayaran dalam talian. Jangan kutip tunai. Jika pesakit mahu bayar tunai, hubungi HQ dahulu.';
+    line.textContent = 'Pesakit memilih bayaran dalam talian melalui aplikasi. Jangan kutip bayaran. Jika pesakit mahu bayar cara lain, hubungi HQ dahulu.';
   } else if (view.kind === 'declared') {
+    const d = m.cashDeclared;
     setPill('Dihantar ke HQ', 'green');
-    line.textContent = m.cashDeclared.outcome === 'received'
-      ? `Tunai ${fmtRm(m.cashDeclared.amountRm)} sudah direkod. Serahkan tunai kepada HQ.`
-      : 'Direkod sebagai belum dibayar. HQ akan susuli dengan pesakit.';
+    if (d.outcome === 'received') line.textContent = `Tunai ${fmtRm(d.amountRm)} sudah direkod. Serahkan tunai kepada HQ.`;
+    else if (d.outcome === 'paid_noncash') line.textContent = `Bayaran ${CHANNEL_LABEL[d.channel] || 'online'} ${fmtRm(d.amountRm)} sudah direkod. HQ akan menyemak penyata.`;
+    else line.textContent = 'Direkod sebagai belum dibayar. HQ akan susuli dengan pesakit.';
   } else {
-    setPill('Tunai belum dikutip', 'amber');
+    setPill('Belum direkod', 'amber');
     line.textContent = '';
     if (view.expected != null) {
-      line.append('Jumlah perlu dikutip: ');
+      line.append('Jumlah perlu dibayar: ');
       const b = document.createElement('b');
       b.textContent = fmtRm(view.expected);
       line.append(b);
     } else {
-      line.textContent = 'Jumlah belum ditetapkan oleh HQ. Rekod jumlah yang anda terima.';
+      line.textContent = 'Jumlah belum ditetapkan oleh HQ. Rekod jumlah yang dibayar.';
     }
     updateCashFormFields();
   }
 }
 
-// Show the amount box and the reason box only when they are needed.
+const FOOTER_HINT = {
+  '': 'Pilih cara pesakit membayar.',
+  received: 'Serahkan tunai kepada HQ. HQ akan menyemak jumlah ini dan mengeluarkan resit kepada pesakit.',
+  paid_noncash: 'HQ akan menyemak penyata bank atau e-wallet sebelum tempahan ditanda sudah dibayar.',
+  not_paid: 'HQ akan menghubungi pesakit atau waris untuk bayaran.'
+};
+
+// Show only the boxes the chosen answer needs.
 function updateCashFormFields() {
   const outcome = document.querySelector('input[name="cashOutcome"]:checked')?.value || '';
   const view = paymentView(state.activeMission, isNoMission(state.activeMission));
-  const amountBlock = document.getElementById('cashAmountBlock');
-  const reasonBlock = document.getElementById('cashReasonBlock');
-  const reasonLabel = document.getElementById('cashReasonLabel');
+  const paid = outcome === 'received' || outcome === 'paid_noncash';
+  const show = (id, on) => { const el = document.getElementById(id); if (el) el.hidden = !on; };
+  show('cashChannelBlock', outcome === 'paid_noncash');
+  show('cashAmountBlock', paid);
+  show('cashReferenceBlock', outcome === 'paid_noncash');
+  show('cashAmountHint', outcome === 'received');
+
+  const amountLabel = document.getElementById('cashAmountLabel');
+  if (amountLabel) amountLabel.textContent = outcome === 'paid_noncash' ? 'Jumlah dibayar (RM)' : 'Jumlah tunai yang anda simpan (RM)';
   const amountInput = document.getElementById('cashReceivedInput');
-  if (amountBlock) amountBlock.hidden = outcome !== 'received';
   if (amountInput) amountInput.placeholder = view.expected != null ? view.expected.toFixed(2) : '0.00';
+  const footer = document.getElementById('cashFooterHint');
+  if (footer) footer.textContent = FOOTER_HINT[outcome] || FOOTER_HINT[''];
 
   let reasonText = '';
   if (outcome === 'not_paid') {
     reasonText = 'Sebab belum dibayar (contoh: waris akan bayar di kaunter)';
-  } else if (outcome === 'received' && view.expected != null && amountInput && amountInput.value !== '') {
+  } else if (paid && view.expected != null && amountInput && amountInput.value !== '') {
     const amount = Number(amountInput.value);
     if (Number.isFinite(amount) && Math.abs(amount - view.expected) >= 0.005) {
       reasonText = `Sebab jumlah berbeza daripada ${fmtRm(view.expected)}`;
     }
   }
-  if (reasonBlock) reasonBlock.hidden = !reasonText;
+  show('cashReasonBlock', Boolean(reasonText));
+  const reasonLabel = document.getElementById('cashReasonLabel');
   if (reasonLabel && reasonText) reasonLabel.textContent = reasonText;
 }
 
@@ -1226,13 +1248,18 @@ function initCashForm() {
     r.addEventListener('change', () => {
       playClickSound();
       updateCashFormFields();
-      if (r.value === 'received' && r.checked) document.getElementById('cashReceivedInput')?.focus();
+      if (!r.checked) return;
+      if (r.value === 'received') document.getElementById('cashReceivedInput')?.focus();
+      if (r.value === 'paid_noncash') document.querySelector('input[name="cashChannel"]')?.focus();
     });
+  });
+  document.querySelectorAll('input[name="cashChannel"]').forEach((r) => {
+    r.addEventListener('change', () => { playClickSound(); });
   });
   document.getElementById('cashReceivedInput')?.addEventListener('input', updateCashFormFields);
 }
 
-// Check the cash form before the trip closes. entry is null when nothing needs recording.
+// Check the payment form before the trip closes. entry is null when nothing needs recording.
 function readCashDeclaration() {
   const m = state.activeMission;
   const view = paymentView(m, isNoMission(m));
@@ -1246,33 +1273,65 @@ function readCashDeclaration() {
   const expected = view.expected;
   const needLine = expected != null ? ` (perlu ${fmtRm(expected)})` : '';
 
-  if (!outcome) return { ok: false, error: 'Pilih sama ada pesakit sudah membayar tunai.', focusEl: firstRadio };
+  if (!outcome) return { ok: false, error: 'Pilih cara pesakit membayar.', focusEl: firstRadio };
 
   if (outcome === 'not_paid') {
     if (!reason) return { ok: false, error: 'Nyatakan sebab bayaran belum dikutip.', focusEl: reasonEl };
     return {
       ok: true,
-      title: 'Bayaran tunai belum dikutip',
+      title: 'Bayaran belum dikutip',
       entry: {
         action: 'driver_cash_declared',
         outcome: 'not_paid',
         amount_rm: 0,
         expected_rm: expected,
         reason,
-        note: `Tunai belum dikutip${needLine}. Sebab: ${reason}`
+        note: `Bayaran belum dikutip${needLine}. Sebab: ${reason}`
       }
     };
+  }
+
+  let channel = null;
+  let reference = null;
+  if (outcome === 'paid_noncash') {
+    channel = document.querySelector('input[name="cashChannel"]:checked')?.value || null;
+    if (!channel) return { ok: false, error: 'Pilih kaedah: pindahan online, QR atau e-wallet.', focusEl: document.querySelector('input[name="cashChannel"]') };
   }
 
   const raw = amountEl?.value ?? '';
   const amount = Math.round(Number(raw) * 100) / 100;
   if (raw === '' || !Number.isFinite(amount) || amount <= 0) {
-    return { ok: false, error: 'Masukkan jumlah tunai yang diterima.', focusEl: amountEl };
+    return { ok: false, error: outcome === 'received' ? 'Masukkan jumlah tunai yang diterima.' : 'Masukkan jumlah yang dibayar.', focusEl: amountEl };
   }
   if (amount > 99999) return { ok: false, error: 'Jumlah terlalu besar. Semak semula.', focusEl: amountEl };
+
+  if (outcome === 'paid_noncash') {
+    const refEl = document.getElementById('cashReferenceInput');
+    reference = refEl?.value?.trim() || '';
+    if (reference.length < 4) return { ok: false, error: 'Masukkan nombor rujukan transaksi (sekurang-kurangnya 4 aksara).', focusEl: refEl };
+  }
+
   const differs = expected != null && Math.abs(amount - expected) >= 0.005;
   if (differs && !reason) {
     return { ok: false, error: `Jumlah berbeza daripada ${fmtRm(expected)}. Nyatakan sebabnya.`, focusEl: reasonEl };
+  }
+  const diffLine = differs ? `. Sebab beza: ${reason}` : '';
+
+  if (outcome === 'paid_noncash') {
+    return {
+      ok: true,
+      title: `Bayaran ${CHANNEL_LABEL[channel]} ${fmtRm(amount)}`,
+      entry: {
+        action: 'driver_cash_declared',
+        outcome: 'paid_noncash',
+        amount_rm: amount,
+        expected_rm: expected,
+        reason: differs ? reason : null,
+        channel,
+        reference,
+        note: `Bayaran ${CHANNEL_LABEL[channel]} ${fmtRm(amount)}${needLine}, rujukan ${reference}${diffLine}. Menunggu semakan penyata HQ.`
+      }
+    };
   }
   return {
     ok: true,
@@ -1283,7 +1342,7 @@ function readCashDeclaration() {
       amount_rm: amount,
       expected_rm: expected,
       reason: differs ? reason : null,
-      note: `Tunai diterima ${fmtRm(amount)}${needLine}${differs ? `. Sebab beza: ${reason}` : ''}. Menunggu pengesahan HQ.`
+      note: `Tunai diterima ${fmtRm(amount)}${needLine}${diffLine}. Menunggu pengesahan HQ.`
     }
   };
 }

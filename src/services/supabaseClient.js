@@ -770,16 +770,23 @@ export async function appendDriverAuditNote(invoiceNumber, entry = {}) {
 // Driver's cash statement for a booking, written by driver_declare_cash()
 // (supabase_driver_cash_declarations.sql). It does not mark the booking paid.
 // Returns { success, row } or { success: false, error, code }.
-export async function declareDriverCash(invoiceNumber, { outcome, amountRm = 0, reason = null } = {}) {
+export async function declareDriverCash(invoiceNumber, { outcome, amountRm = 0, reason = null, channel = null, reference = null } = {}) {
   const supabase = getSupabaseClient();
   if (!supabase) return { success: true, offline: true, row: null };
   try {
-    const { data, error } = await supabase.rpc('driver_declare_cash', {
+    const params = {
       p_invoice: invoiceNumber,
       p_outcome: outcome,
-      p_amount: outcome === 'received' ? amountRm : 0,
+      p_amount: outcome === 'not_paid' ? 0 : amountRm,
       p_reason: reason || null
-    });
+    };
+    // Only QR / e-wallet sends these, so cash keeps working on a server that
+    // has not run supabase_driver_noncash_payments.sql yet.
+    if (outcome === 'paid_noncash') {
+      params.p_channel = channel;
+      params.p_reference = reference;
+    }
+    const { data, error } = await supabase.rpc('driver_declare_cash', params);
     if (error) {
       const missing = error.code === 'PGRST202' || error.code === '42883'
         || (/driver_declare_cash/.test(error.message || '') && /not find|does not exist/i.test(error.message || ''));
@@ -798,7 +805,7 @@ export async function fetchDriverCashDeclaration(invoiceNumber) {
   try {
     const { data, error } = await supabase
       .from('driver_cash_declarations')
-      .select('outcome, amount_rm, declared_at')
+      .select('*')
       .eq('invoice_number', invoiceNumber)
       .maybeSingle();
     if (error || !data) return null;

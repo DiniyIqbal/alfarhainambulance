@@ -1985,6 +1985,9 @@ button.driver-card-btn {
 }
 
 .driver-choice-group legend { grid-column: 1 / -1; }
+.driver-choice-group:not(.driver-choice-group-3) { grid-template-columns: 1fr; }
+.driver-choice-group-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.driver-choice-group-3 .driver-choice { padding: 8px 10px; }
 
 .driver-choice {
   display: flex;
@@ -2006,7 +2009,7 @@ button.driver-card-btn {
 .driver-choice:has(input:focus-visible) { outline: 2.5px solid var(--driver-red); outline-offset: 2px; }
 
 @media (max-width: 340px) {
-  .driver-choice-group { grid-template-columns: 1fr; }
+  .driver-choice-group, .driver-choice-group-3 { grid-template-columns: 1fr; }
   .driver-trip-log-row { grid-template-columns: 1fr auto; }
   .driver-trip-log-place { grid-column: 1 / -1; grid-row: 2; }
 }

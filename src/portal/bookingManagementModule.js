@@ -1283,7 +1283,7 @@ export function renderBookingDetailDrawer(booking) {
           </div>
 
           <div style="font-size: 0.76rem; color: #475569; margin-bottom: 10px;">
-            Kaedah Dipilih: <b style="color: #0F172A;">${booking.payment_method === 'chip' ? 'Gerbang Pembayaran CHIP (Online)' : 'Bayaran Tunai Semasa Ketibaan'}</b>
+            Kaedah Dipilih: <b style="color: #0F172A;">${({ chip: 'Gerbang Pembayaran CHIP (Online)', qr: 'QR (disahkan HQ)', ewallet: 'E-wallet (disahkan HQ)', bank_transfer: 'Pindahan Online (disahkan HQ)' })[booking.payment_method] || 'Bayaran Tunai Semasa Ketibaan'}</b>
           </div>
 
           ${(booking.payment_status || 'unpaid').toLowerCase() !== 'paid' ? `
