@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>AMC Driver OS | Al-Farhain Ambulance EMT Portal</title>
-  <meta name="description" content="Portal Pemandu EMT Al-Farhain Ambulance - Pengurusan tugasan, navigasi kecemasan, semakan kenderaan dan rekod odometer.">
+  <meta name="description" content="Portal Pemandu EMT Al-Farhain Ambulance - Pengurusan tugasan, navigasi kecemasan, semakan kenderaan dan rekod perjalanan.">
   <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
   <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png">
   <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
@@ -596,16 +596,9 @@
           </div>
         </div>
 
-        <!-- Starting Odometer Input & Photo Attachment -->
-        <div class="driver-two-col-grid">
-          <div class="driver-card" style="padding:10px 12px;">
-            <label for="odometerStartInput" style="font-size:0.72rem;color:var(--driver-text-muted);font-weight:700;">⏱️ Odometer mula (km)</label>
-            <div class="driver-odometer-input-wrap" style="margin-top:4px;">
-              <input type="number" id="odometerStartInput" class="driver-odometer-input" value="0" min="0" placeholder="0">
-            </div>
-          </div>
-
-          <button type="button" class="driver-card driver-card-btn" id="btnAttachDriverPhoto" style="padding:10px 12px;justify-content:center;">
+        <!-- Photo Attachment -->
+        <div>
+          <button type="button" class="driver-card driver-card-btn" id="btnAttachDriverPhoto" style="padding:10px 12px;">
             <div style="display:flex;align-items:center;gap:8px;">
               <span style="font-size:1.3rem;">📷</span>
               <div style="text-align:left;">
@@ -995,7 +988,7 @@
       </section>
 
       <!-- -------------------------------------------------------------
-           SCREEN 07: SERAHAN & TAMAT (HOSPITAL HANDOVER & ODOMETER)
+           SCREEN 07: SERAHAN & TAMAT (HOSPITAL HANDOVER, TRIP LOG & CASH)
            ------------------------------------------------------------- -->
       <section class="driver-screen-view" id="screen07">
         <!-- Hero Header -->
@@ -1034,17 +1027,9 @@
           
           <div style="display:flex;flex-direction:column;gap:6px;margin-top:4px;">
             <label for="handoverReceiverInput" style="font-size:0.72rem;color:var(--driver-text-muted);font-weight:600;">Penerima / unit</label>
-            <div style="display:flex;align-items:center;gap:8px;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:8px;padding:8px 12px;">
-              <span>🏥</span>
-              <input type="text" id="handoverReceiverInput" value="Unit penerimaan hospital" style="border:none;background:none;font-size:0.82rem;font-weight:700;color:var(--driver-text-heading);width:100%;">
-            </div>
-          </div>
-
-          <div style="display:flex;flex-direction:column;gap:6px;margin-top:4px;">
-            <label for="handoverTimeInput" style="font-size:0.72rem;color:var(--driver-text-muted);font-weight:600;">Masa serahan</label>
-            <div style="display:flex;align-items:center;gap:8px;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:8px;padding:8px 12px;">
-              <span>🕒</span>
-              <input type="text" id="handoverTimeInput" value="" placeholder="HH:MM" style="border:none;background:none;font-size:0.85rem;font-weight:800;color:var(--driver-text-heading);width:100%;">
+            <div class="driver-odometer-input-wrap">
+              <span aria-hidden="true">🏥</span>
+              <input type="text" id="handoverReceiverInput" value="Unit penerimaan hospital" class="driver-text-input">
             </div>
           </div>
 
@@ -1057,32 +1042,72 @@
           </div>
         </div>
 
-        <!-- Odometer & Distance Calculation Card -->
+        <!-- Trip log: places and times, filled from the trip's status history -->
         <div class="driver-card">
-          <span style="font-size:0.82rem;font-weight:800;color:var(--driver-text-heading);">⏱️ Odometer & jarak</span>
-          
-          <div style="display:grid;grid-template-columns:1fr 1fr 1.2fr;gap:8px;margin-top:6px;align-items:center;">
-            <div style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:8px;padding:6px 8px;">
-              <div style="font-size:0.62rem;color:var(--driver-text-muted);font-weight:600;">Odometer mula</div>
-              <div id="odometerStartDisplay" style="font-size:0.88rem;font-weight:800;color:var(--driver-text-heading);">0 km</div>
-            </div>
-
-            <div style="background:#F8FAFC;border:1.5px solid var(--driver-red);border-radius:8px;padding:6px 8px;">
-              <label for="odometerEndInput" style="display:block;font-size:0.62rem;color:var(--driver-red);font-weight:700;">Odometer akhir</label>
-              <input type="number" id="odometerEndInput" value="0" min="0" style="width:100%;border:none;background:none;font-size:0.88rem;font-weight:900;color:var(--driver-text-heading);">
-            </div>
-
-            <div style="background:var(--driver-red-light);border:1px solid var(--driver-red-border);border-radius:8px;padding:6px 8px;text-align:center;">
-              <div style="font-size:0.62rem;color:var(--driver-red);font-weight:700;">Jarak direkodkan</div>
-              <div id="recordedDistanceVal" style="font-size:1.15rem;font-weight:900;color:var(--driver-red);line-height:1.1;">0 km</div>
-            </div>
-          </div>
+          <span style="font-size:0.82rem;font-weight:800;color:var(--driver-text-heading);">🧭 Ringkasan perjalanan</span>
+          <ol class="driver-trip-log">
+            <li class="driver-trip-log-row">
+              <span class="driver-trip-log-label">Titik mula</span>
+              <span class="driver-trip-log-place" id="tripLogStartPlace">Tidak direkod</span>
+              <span class="driver-trip-log-time" id="tripLogStartTime">-</span>
+            </li>
+            <li class="driver-trip-log-row">
+              <span class="driver-trip-log-label">Pengambilan</span>
+              <span class="driver-trip-log-place" data-m="pickup">-</span>
+              <span class="driver-trip-log-time" id="tripLogPickupTime">-</span>
+            </li>
+            <li class="driver-trip-log-row">
+              <span class="driver-trip-log-label">Destinasi</span>
+              <span class="driver-trip-log-place" data-m="dest">-</span>
+              <span class="driver-trip-log-time" id="tripLogDestTime">-</span>
+            </li>
+            <li class="driver-trip-log-row">
+              <span class="driver-trip-log-label">Tamat</span>
+              <span class="driver-trip-log-place" id="tripLogDoneNote">Dicatat apabila anda tekan Sahkan tamat tugasan</span>
+              <span class="driver-trip-log-time" id="tripLogDoneTime">-</span>
+            </li>
+          </ol>
+          <p class="driver-field-hint">Masa diambil daripada telefon ketika anda menekan setiap butang status.</p>
         </div>
 
         <!-- Mission Notes Field -->
         <div class="driver-card">
-          <span style="font-size:0.78rem;font-weight:800;color:var(--driver-text-heading);">📝 Catatan tugasan & bukti penyiapan</span>
+          <label for="handoverNotesInput" style="font-size:0.78rem;font-weight:800;color:var(--driver-text-heading);">📝 Catatan tugasan & bukti penyiapan</label>
           <textarea id="handoverNotesInput" class="driver-modal-textarea" style="height:60px;" placeholder="Tiada isu dilaporkan">Tiada isu dilaporkan</textarea>
+        </div>
+
+        <!-- Cash payment (internal fleet). Drivers declare what they collected;
+             HQ finance confirms it and issues the receipt in Bayaran Tunai. -->
+        <div class="driver-card" id="cashPaymentCard" hidden>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <span style="font-size:0.82rem;font-weight:800;color:var(--driver-text-heading);">💵 Bayaran</span>
+            <span class="driver-pill" id="cashStatusPill">-</span>
+          </div>
+          <p class="driver-cash-line" id="cashInfoLine"></p>
+
+          <div id="cashCollectBlock" hidden>
+            <fieldset class="driver-choice-group">
+              <legend class="driver-field-label">Adakah pesakit membayar tunai sekarang?</legend>
+              <label class="driver-choice"><input type="radio" name="cashOutcome" value="received"> <span>Ya, tunai diterima</span></label>
+              <label class="driver-choice"><input type="radio" name="cashOutcome" value="not_paid"> <span>Belum dibayar</span></label>
+            </fieldset>
+
+            <div id="cashAmountBlock" class="driver-field-block" hidden>
+              <label for="cashReceivedInput" class="driver-field-label">Jumlah tunai yang anda simpan (RM)</label>
+              <div class="driver-odometer-input-wrap">
+                <span aria-hidden="true" style="font-weight:800;color:var(--driver-text-heading);">RM</span>
+                <input type="number" id="cashReceivedInput" class="driver-odometer-input" inputmode="decimal" step="0.01" min="0" max="99999" placeholder="0.00" aria-describedby="cashAmountHint">
+              </div>
+              <p class="driver-field-hint" id="cashAmountHint">Selepas baki dipulangkan kepada pesakit.</p>
+            </div>
+
+            <div id="cashReasonBlock" class="driver-field-block" hidden>
+              <label for="cashReasonInput" class="driver-field-label" id="cashReasonLabel">Sebab</label>
+              <textarea id="cashReasonInput" class="driver-modal-textarea" style="height:52px;" maxlength="300"></textarea>
+            </div>
+
+            <p class="driver-field-hint">Serahkan tunai kepada HQ. HQ akan menyemak jumlah ini dan mengeluarkan resit kepada pesakit.</p>
+          </div>
         </div>
 
         <!-- Partner Driver Authorized Cash Collection Card (Shown only if authorised for cash collection) -->
@@ -1158,7 +1183,7 @@
           <div class="driver-route-timeline" id="rekodLatestTimeline" style="gap:8px;margin-top:4px;">
             <div style="display:flex;align-items:center;gap:10px;font-size:0.75rem;">
               <span style="color:var(--driver-red);">●</span>
-              <span style="font-weight:800;color:var(--driver-text-heading);width:100px;" id="rekodStop1">Pangkalan</span>
+              <span style="font-weight:800;color:var(--driver-text-heading);width:100px;" id="rekodStop1">Titik mula</span>
               <span style="color:var(--driver-text-muted);" id="rekodStop1Time">-</span>
             </div>
             <div style="display:flex;align-items:center;gap:10px;font-size:0.75rem;">

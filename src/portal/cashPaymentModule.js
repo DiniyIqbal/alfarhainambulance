@@ -19,6 +19,8 @@ const state = {
   tab: 'ledger',
   payments: [],
   discounts: [],
+  declarations: [],     // driver_cash_declarations rows with their booking
+  declError: null,      // null | 'missing' | message
   filter: { q: '', status: 'all', from: '', to: '' },
   loaded: false,
   loading: false
@@ -73,14 +75,35 @@ function discountProblem(d, fare, today = localDateStr()) {
   return null;
 }
 
+/** Declarations still waiting for a receipt (booking not paid, not cancelled). */
+function pendingDeclarations() {
+  return state.declarations.filter((d) => {
+    const b = d.booking || {};
+    return (b.payment_status || 'unpaid') !== 'paid' && (b.booking_status || '') !== 'cancelled';
+  });
+}
+
+const declarationFor = (bookingId) => state.declarations.find((d) => d.booking_id === bookingId) || null;
+
+/** How the driver's figure compares with what the booking says is due. */
+function declarationTone(d) {
+  if (d.outcome === 'not_paid') return { cls: 'is-void', label: 'Belum dibayar' };
+  if (d.expected_rm != null && Math.abs(num(d.amount_rm) - num(d.expected_rm)) >= 0.005) return { cls: 'is-warn', label: 'Jumlah berbeza' };
+  return { cls: 'is-ok', label: 'Sama dengan tambang' };
+}
+
 /* ------------------------------ data ------------------------------ */
 async function loadData() {
   const sb = getSupabaseClient();
   if (!sb) { state.loaded = true; return { offline: true }; }
   state.loading = true;
-  const [pay, disc] = await Promise.all([
+  const [pay, disc, decl] = await Promise.all([
     sb.from('cash_payments').select('*').order('received_at', { ascending: false }).limit(500),
-    sb.from('payment_discounts').select('*').order('created_at', { ascending: false })
+    sb.from('payment_discounts').select('*').order('created_at', { ascending: false }),
+    sb.from('driver_cash_declarations')
+      .select('*, booking:ambulance_bookings(id, payment_status, booking_status, patient_name, amount_due, total_fare)')
+      .order('declared_at', { ascending: false })
+      .limit(300)
   ]);
   state.loading = false;
   state.loaded = true;
@@ -88,6 +111,14 @@ async function loadData() {
   if (err) return { error: err };
   state.payments = pay.data || [];
   state.discounts = disc.data || [];
+  // Driver declarations are optional: a missing table must not break the ledger.
+  if (decl.error) {
+    state.declarations = [];
+    state.declError = /relation .* does not exist|schema cache|Could not find/i.test(decl.error.message || '') ? 'missing' : (decl.error.message || 'Ralat');
+  } else {
+    state.declarations = decl.data || [];
+    state.declError = null;
+  }
   return {};
 }
 
@@ -200,7 +231,7 @@ function renderLedger() {
   if (!pane) return;
   const rows = filteredPayments();
   const totalPaid = round2(rows.filter((p) => p.status === 'received').reduce((s, p) => s + num(p.amount_paid), 0));
-  pane.innerHTML = `
+  pane.innerHTML = driverDeclarationsCard() + `
     <div class="portal-card">
       <div class="table-card-top-bar">
         <h3 class="card-heading">Lejar Bayaran Tunai</h3>
@@ -231,6 +262,54 @@ function renderLedger() {
         </table>
       </div>
     </div>`;
+}
+
+function driverDeclarationsCard() {
+  let body;
+  if (state.declError === 'missing') {
+    body = notice('Jadual kutipan pemandu belum wujud. Jalankan supabase_driver_cash_declarations.sql dalam Supabase SQL Editor.');
+  } else if (state.declError) {
+    body = notice('Gagal memuatkan kutipan pemandu: ' + escapeHtml(state.declError), true);
+  } else {
+    const rows = pendingDeclarations();
+    const held = round2(rows.filter((d) => d.outcome === 'received').reduce((s, d) => s + num(d.amount_rm), 0));
+    const heldCount = rows.filter((d) => d.outcome === 'received').length;
+    body = `
+      <p class="cp-hint">${heldCount
+        ? `Tunai di tangan pemandu, belum diserahkan: <b>${money(held)}</b> daripada ${heldCount} tempahan. Kira tunai yang diserahkan sebelum terbitkan resit.`
+        : 'Tiada tunai di tangan pemandu yang menunggu resit.'}</p>
+      <div class="records-table-scroll-container">
+        <table class="amc-data-table cp-table">
+          <thead><tr>
+            <th>Dilaporkan</th><th>Invois / Pesakit</th><th>Pemandu</th>
+            <th class="cp-num">Perlu dibayar</th><th class="cp-num">Dikutip pemandu</th><th>Status</th><th></th>
+          </tr></thead>
+          <tbody>${rows.length ? rows.map(declarationRow).join('') : '<tr><td colspan="7" class="cp-empty">Tiada laporan kutipan pemandu yang belum disahkan.</td></tr>'}</tbody>
+        </table>
+      </div>`;
+  }
+  return `
+    <div class="portal-card cp-driver-card">
+      <div class="table-card-top-bar">
+        <h3 class="card-heading">Kutipan Pemandu (menunggu resit)</h3>
+      </div>
+      ${body}
+    </div>`;
+}
+
+function declarationRow(d) {
+  const tone = declarationTone(d);
+  const b = d.booking || {};
+  return `
+    <tr>
+      <td class="cp-nowrap">${fmtDateTime(d.declared_at)}</td>
+      <td><div>${escapeHtml(d.invoice_number)}</div><div class="cp-sub">${escapeHtml(b.patient_name || '-')}</div></td>
+      <td><div>${escapeHtml(d.driver_name || '-')}</div><div class="cp-sub">${escapeHtml(d.plate_number || '')}</div></td>
+      <td class="cp-num">${d.expected_rm != null ? money(d.expected_rm) : '-'}</td>
+      <td class="cp-num"><strong>${d.outcome === 'received' ? money(d.amount_rm) : '-'}</strong></td>
+      <td><span class="cp-pill ${tone.cls}">${tone.label}</span>${d.reason ? `<div class="cp-sub">Sebab: ${escapeHtml(d.reason)}</div>` : ''}</td>
+      <td>${canRecord() ? `<button type="button" class="cp-btn-ghost" data-record-booking="${escapeHtml(d.booking_id)}">Terbit resit</button>` : ''}</td>
+    </tr>`;
 }
 
 function ledgerRow(p) {
@@ -365,15 +444,24 @@ function closeModal() {
 }
 
 /* ------------------------------ record cash payment ------------------------------ */
-async function openRecordModal() {
+async function openRecordModal(preselectId = null) {
   let bookings = [];
   try { bookings = await loadUnpaidCashBookings(); }
   catch (err) { notify('Gagal memuatkan tempahan: ' + (err.message || '')); return; }
   if (!bookings.length) { notify('Tiada tempahan tunai yang belum dibayar.'); return; }
+  if (preselectId && !bookings.some((b) => b.id === preselectId)) {
+    notify('Tempahan ini tidak lagi dalam senarai belum dibayar. Muat semula halaman.');
+    return;
+  }
 
   const fareOf = (b) => num(b.amount_due ?? b.total_fare);
+  const driverTag = (b) => {
+    const d = declarationFor(b.id);
+    if (!d) return '';
+    return d.outcome === 'received' ? ` · Pemandu kutip ${money(d.amount_rm)}` : ' · Pemandu: belum dibayar';
+  };
   const options = bookings.map((b) =>
-    `<option value="${escapeHtml(b.id)}">${escapeHtml(b.invoice_number)} · ${escapeHtml(b.patient_name || 'Tanpa nama')} · ${money(fareOf(b))}</option>`).join('');
+    `<option value="${escapeHtml(b.id)}"${b.id === preselectId ? ' selected' : ''}>${escapeHtml(b.invoice_number)} · ${escapeHtml(b.patient_name || 'Tanpa nama')} · ${money(fareOf(b))}${escapeHtml(driverTag(b))}</option>`).join('');
 
   const { form } = openModal({
     title: 'Rekod Bayaran Tunai',
@@ -382,6 +470,7 @@ async function openRecordModal() {
     body: `
       <label class="cp-field"><span>Tempahan (tunai, belum dibayar)</span>
         <select class="form-select-element" name="booking" required>${options}</select></label>
+      <div class="cp-driver-box" id="cpDriverBox" aria-live="polite" hidden></div>
       <label class="cp-field"><span>Diskaun (pilihan)</span>
         <select class="form-select-element" name="discount"></select></label>
       <div class="cp-summary" aria-live="polite">
@@ -415,9 +504,30 @@ async function openRecordModal() {
     }
   });
 
+  let autoNote = '';
   const refresh = () => {
     const b = bookings.find((x) => x.id === form.booking.value);
     const fare = fareOf(b);
+    const decl = declarationFor(b?.id);
+    const box = $('cpDriverBox');
+    box.hidden = !decl;
+    box.textContent = '';
+    if (decl) {
+      const head = document.createElement('div');
+      head.className = 'cp-driver-head';
+      head.textContent = decl.outcome === 'received'
+        ? `${decl.driver_name || 'Pemandu'} (${decl.plate_number || '-'}) melaporkan tunai diterima ${money(decl.amount_rm)}`
+        : `${decl.driver_name || 'Pemandu'} (${decl.plate_number || '-'}) melaporkan pesakit belum membayar`;
+      const meta = document.createElement('div');
+      meta.className = 'cp-sub';
+      meta.textContent = `Dilaporkan ${fmtDateTime(decl.declared_at)}${decl.reason ? ` · Sebab: ${decl.reason}` : ''}`;
+      box.append(head, meta);
+    }
+    // Pre-fill the receipt note with who collected the cash, unless staff typed their own.
+    const want = decl && decl.outcome === 'received'
+      ? `Tunai dikutip oleh pemandu ${decl.driver_name || ''} (${decl.plate_number || '-'}), dilaporkan ${money(decl.amount_rm)}.`
+      : '';
+    if (form.notes.value === autoNote) { form.notes.value = want; autoNote = want; }
     const sel = form.discount.value;
     // Rebuild discount options for this fare, keeping the selection if still valid.
     const usable = state.discounts.filter((d) => !discountProblem(d, fare));
@@ -434,6 +544,11 @@ async function openRecordModal() {
     if (!form.tendered.value) { c.textContent = ''; c.className = 'cp-change'; }
     else if (tendered < net) { c.textContent = `Kurang ${money(net - tendered)}`; c.className = 'cp-change is-short'; }
     else { c.textContent = `Baki dikembalikan: ${money(tendered - net)}`; c.className = 'cp-change is-ok'; }
+    // The driver already gave change, so the cash handed in should match what they reported.
+    if (decl && decl.outcome === 'received' && form.tendered.value && Math.abs(tendered - num(decl.amount_rm)) >= 0.005) {
+      c.textContent += ` · Tidak sama dengan laporan pemandu (${money(decl.amount_rm)})`;
+      c.className = 'cp-change is-short';
+    }
   };
   form.booking.addEventListener('change', refresh);
   form.discount.addEventListener('change', refresh);
@@ -595,6 +710,7 @@ export function initCashPaymentModule(portalState, showToast) {
     if (!t) return;
     if (t.dataset.cptab) { state.tab = t.dataset.cptab; applyTab(); }
     else if (t.id === 'cpNewPayment') openRecordModal();
+    else if (t.dataset.recordBooking) openRecordModal(t.dataset.recordBooking);
     else if (t.id === 'cpNewDiscount') openDiscountModal();
     else if (t.id === 'cpExportCsv') exportCsv();
     else if (t.dataset.void) openVoidModal(t.dataset.void);

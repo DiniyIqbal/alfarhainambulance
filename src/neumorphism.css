@@ -373,3 +373,7 @@ input::placeholder, textarea::placeholder { color: var(--text-dim); font-weight:
 .schedule-toggle-btn.active .sched-title { color: var(--nm-red); }
 button.location-stop-item { background: var(--nm-bg); border: 0; box-shadow: var(--nm-raised-sm); margin-bottom: 10px; padding: 10px 14px; }
 button.location-stop-item:hover { background: var(--nm-bg); }
+
+/* Screen 07 cash choice: raised when idle, pressed in when chosen */
+.driver-choice { background: var(--nm-bg); border-color: transparent; box-shadow: var(--nm-raised-sm); }
+.driver-choice:has(input:checked) { box-shadow: var(--nm-inset); color: var(--nm-red); border-color: transparent; }
